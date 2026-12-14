@@ -15,7 +15,7 @@ MAZE = {"title": "Solving a maze", "body": "Trace the path to the exit.", "tags"
 QUERY = "How do I get through a labyrinth?"
 
 
-class RetrievalTests(unittest.TestCase):
+class RetrievalCase(unittest.TestCase):
     def setUp(self):
         self.url = self.enterContext(temporary_database())
         self.app = create_app(self.url)
@@ -43,6 +43,8 @@ class RetrievalTests(unittest.TestCase):
         while embeddings.process_batch(self.db):
             pass
 
+
+class RetrievalTests(RetrievalCase):
     def test_missing_model_and_invalid_mode(self):
         self.add(MAZE)
         with patch("embeddings.encoder", side_effect=embeddings.ModelUnavailable):

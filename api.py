@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import answers
 import auth
 import documents
 import embeddings
@@ -59,7 +60,7 @@ def create_app(url=None, *, run_worker=False):
             stop.set()
             await asyncio.gather(*(asyncio.to_thread(thread.join, 30) for thread in threads))
 
-    app = FastAPI(title="Cortex", version="0.8.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.9.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
@@ -88,7 +89,7 @@ def create_app(url=None, *, run_worker=False):
         location = exc.errors()[0]["loc"]
         field = location[1] if len(location) > 1 else "request"
         if field not in {"username", "password", "source_url", "title", "tags", "name", "body",
-                         "role", "mode", "q", "tag", "kind", "sort", "limit", "offset"}:
+                         "question", "role", "mode", "q", "tag", "kind", "sort", "limit", "offset"}:
             field = "request"
         return JSONResponse({"detail": f"Check the {field} field."}, status_code=422)
 
@@ -99,6 +100,7 @@ def create_app(url=None, *, run_worker=False):
     app.include_router(auth.router)
     app.include_router(notes.router)
     app.include_router(search.router)
+    app.include_router(answers.router)
     app.include_router(documents.router)
     app.include_router(links.router)
     app.include_router(sharing.router)

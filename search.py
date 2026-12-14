@@ -104,7 +104,7 @@ def has_pgvector(db):
     ) AS enabled""").fetchone()["enabled"]
 
 
-def ranked_statement(space, data, vector, native):
+def ranked_statement(space, data, vector, native, *, include_similarity=False):
     # Both operands are normalized on encoding. Portable PostgreSQL computes
     # the dot product directly. pgvector evaluates cosine distance in native code.
     similarity = (
@@ -135,16 +135,17 @@ def ranked_statement(space, data, vector, native):
             ) AS rank
             FROM eligible CROSS JOIN terms WHERE %s AND {LEXICAL_MATCH}
         ), combined AS (
-            SELECT coalesce(s.id,w.id) AS id, s.position, {score} AS score,
+            SELECT coalesce(s.id,w.id) AS id, s.position, s.similarity, {score} AS score,
                    CASE WHEN w.id IS NULL THEN 'semantic'
                         WHEN s.id IS NULL THEN 'keyword' ELSE 'both' END AS matched_by
             FROM semantic s FULL JOIN words w ON w.id=s.id
         ), page AS MATERIALIZED (
-            SELECT n.*, c.score, c.matched_by, c.position FROM combined c
+            SELECT n.*, c.score, c.matched_by, c.position, c.similarity FROM combined c
             JOIN eligible n USING (id) ORDER BY {order} LIMIT %s OFFSET %s
         )
         SELECT page.id, page.workspace_id, page.title, page.body, page.tags,
                page.source_url, page.filename, page.updated_at, page.score, page.matched_by,
+               {"page.similarity," if include_similarity else ""}
                CASE WHEN page.position IS NOT NULL THEN p.content
                         ELSE ts_headline('english',body,q,
                         'StartSel="", StopSel="", MaxFragments=1, MinWords=8, MaxWords=26')
@@ -164,6 +165,11 @@ def search(data: SearchInput, space: Space, db: DB) -> Results:
         rows = db.execute(*statement(space, data)).fetchall()
         return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit)
 
+    rows, pending = ranked_rows(space, data, db)
+    return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit, indexing=pending)
+
+
+def ranked_rows(space, data, db, *, include_similarity=False):
     try:
         vector = embeddings.encoder().query(data.q)
     except embeddings.ModelUnavailable as exc:
@@ -171,5 +177,6 @@ def search(data: SearchInput, space: Space, db: DB) -> Results:
     pending = db.execute("""SELECT count(*) AS n FROM embedding_queue e
                             JOIN notes n ON e.note_id=n.id WHERE n.workspace_id=%s""",
                          (space,)).fetchone()["n"]
-    rows = db.execute(*ranked_statement(space, data, vector, has_pgvector(db))).fetchall()
-    return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit, indexing=pending)
+    sql, params = ranked_statement(space, data, vector, has_pgvector(db),
+                                   include_similarity=include_similarity)
+    return db.execute(sql, params).fetchall(), pending

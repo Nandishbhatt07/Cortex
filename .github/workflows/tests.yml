@@ -39,5 +39,5 @@ jobs:
           version: "0.13.8"
       - name: Enable pgvector
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f enable_vector.sql
-      - run: uv run --locked python model_files.py
+      - run: uv run --locked python model_files.py --answers
       - run: uv run --locked python -m unittest -v
