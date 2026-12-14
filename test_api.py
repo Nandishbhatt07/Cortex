@@ -344,3 +344,62 @@ class LibraryTests(unittest.TestCase):
         restored=self.a.post(prior+"/restore").json()
         self.assertEqual(restored["source_url"],"https://example.org/")
         self.assertEqual(restored["body"],NOTE["body"])
+
+    def test_directed_links_and_deleted_endpoints(self):
+        a, b = self.create(), self.create()
+        src, dst = (int(url.split("/")[-1]) for url in (a, b))
+        graph = self.path.removesuffix("/notes") + "/links"
+        forward, reverse = a + f"/links/{dst}", b + f"/links/{src}"
+        self.assertEqual(self.a.put(a + f"/links/{src}").status_code, 422)
+        for _ in range(2):
+            self.assertEqual(self.a.put(forward).status_code, 204)
+        self.a.put(b, json={**NOTE, "title": "Renamed"})
+        self.assertEqual(self.a.get(graph).json(), [{"source_id": src, "target_id": dst}])
+        self.assertEqual(self.a.put(reverse).status_code, 204)
+        for _ in range(2):
+            self.assertEqual(self.a.delete(forward).status_code, 204)
+        self.assertEqual(self.a.get(graph).json(), [{"source_id": dst, "target_id": src}])
+        self.a.put(forward)
+        self.a.delete(b)
+        self.assertEqual(self.a.get(graph).json(), [])
+        self.assertEqual(self.a.put(forward).status_code, 404)
+
+    def test_private_graph_and_captures(self):
+        source, target = self.create(), self.create()
+        graph = self.path.removesuffix("/notes") + "/links"
+        target_id = target.split("/")[-1]
+        edge = source + "/links/" + target_id
+        self.assertEqual(self.a.put(edge).status_code, 204)
+        other = self.client()
+        _, own = self.register(other)
+        self.assertEqual(other.get(graph).status_code, 404)
+        self.assertEqual(other.put(edge).status_code, 404)
+        self.assertEqual(other.delete(edge).status_code, 404)
+        self.assertEqual(other.post(self.path.removesuffix("/notes") + "/captures",
+                                    json={**NOTE, "source_url": "https://example.org"}).status_code, 404)
+        other_id = other.post(own, json=NOTE).json()["id"]
+        self.assertEqual(self.a.put(source + f"/links/{other_id}").status_code, 404)
+        space = self.a.post(SPACES, json={"name": "Separate"}).json()["id"]
+        separate = self.a.post(f"{SPACES}/{space}/notes", json=NOTE).json()["id"]
+        self.assertEqual(self.a.put(source + f"/links/{separate}").status_code, 404)
+        self.assertEqual(self.a.get(f"{SPACES}/{space}/links").json(), [])
+        self.assertEqual(len(self.a.get(graph).json()), 1)
+
+    def test_reviewed_capture_is_scoped_and_preserves_existing_content(self):
+        path = self.path.removesuffix("/notes") + "/captures"
+        data = {**NOTE, "source_url": "https://EXAMPLE.org:443", "tags": ["research"]}
+        for invalid in [None, "javascript:alert(1)", "https://user:pass@example.org"]:
+            self.assertEqual(self.a.post(path, json={**data, "source_url": invalid}).status_code, 422)
+        saved = self.a.post(path, json=data)
+        self.assertEqual(saved.status_code, 201)
+        self.assertTrue(saved.json()["created"])
+        again = self.a.post(path, json={**data, "source_url": "https://example.org/", "body": "New"})
+        self.assertEqual(again.status_code, 200)
+        self.assertFalse(again.json()["created"])
+        self.assertEqual(again.json()["id"], saved.json()["id"])
+        self.assertEqual(self.a.get(saved.headers["Location"]).json()["body"], NOTE["body"])
+        self.assertEqual(len(self.a.get(self.path).json()), 1)
+        space = self.a.post(SPACES, json={"name": "Other"}).json()["id"]
+        self.assertEqual(self.a.post(f"{SPACES}/{space}/captures", json=data).status_code, 201)
+        self.a.delete(saved.headers["Location"])
+        self.assertEqual(self.a.post(path, json=data).status_code, 201)

@@ -117,8 +117,14 @@ def demo(db: DB, request: Request, response: Response):
         ("Building a knowledge map", "Start with one question. Collect sources, connect shared topics, then write a short synthesis in my own words.",
          ["research", "graphs"], None),
     ]
+    ids = []
     for title, body, tags, link in examples:
-        db.execute("""INSERT INTO notes (workspace_id,title,body,tags,source_url)
-                      VALUES (%s,%s,%s,%s,%s)""", (space, title, body, tags, link))
+        note = db.execute("""INSERT INTO notes (workspace_id,title,body,tags,source_url)
+                      VALUES (%s,%s,%s,%s,%s) RETURNING id""",
+                          (space, title, body, tags, link)).fetchone()
+        ids.append(note["id"])
+    for source, target in [(4, 1), (1, 3), (4, 2), (2, 0)]:
+        db.execute("INSERT INTO item_links(workspace_id,source_id,target_id) VALUES (%s,%s,%s)",
+                   (space, ids[source], ids[target]))
     start_session(db, request, response, user_id)
     return {"demo": True}
