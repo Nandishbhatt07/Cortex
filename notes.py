@@ -1,43 +1,81 @@
-from dataclasses import dataclass
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+
+from auth import DB, User
+from models import Identifier, Note, NoteInput, WorkspaceInput
+
+router = APIRouter(prefix="/api/workspaces")
 
 
-@dataclass(frozen=True)
-class Note:
-    id: int
-    title: str
-    body: str
-
-    def __post_init__(self) -> None:
-        if not self.title:
-            raise ValueError("Enter a title.")
+def required(row):
+    if not row:
+        raise HTTPException(404, "Item or workspace not found.")
+    return row
 
 
-class NoteStore:
-    def __init__(self) -> None:
-        self._notes: dict[int, Note] = {}
-        self._next_id = 1
+@router.get("")
+def list_spaces(db: DB, user: User):
+    return db.execute("SELECT id,name FROM workspaces WHERE owner_id=%s ORDER BY id",
+                      (user["id"],)).fetchall()
 
-    def get(self, note_id: int) -> Note | None:
-        """Return the saved note, or None if this store has no such ID."""
-        return self._notes.get(note_id)
 
-    def create(self, title: str, body: str) -> int:
-        """Save a note with a trimmed title and unchanged body. Return its ID."""
-        note = Note(self._next_id, title.strip(), body)
-        self._notes[note.id] = note
-        self._next_id += 1
-        return note.id
+@router.post("", status_code=201)
+def create_space(data: WorkspaceInput, db: DB, user: User):
+    row = db.execute(
+        """INSERT INTO workspaces (owner_id,name) VALUES (%s,%s)
+           ON CONFLICT DO NOTHING RETURNING id,name""", (user["id"], data.name)
+    ).fetchone()
+    if not row:
+        raise HTTPException(409, "You already have a workspace with that name.")
+    return row
 
-    def list_notes(self) -> list[Note]:
-        """Return newest creations first, regardless of edits."""
-        return list(reversed(self._notes.values()))
 
-    def update(self, note_id: int, title: str, body: str) -> Note | None:
-        if note_id not in self._notes:
-            return None
-        note = Note(note_id, title.strip(), body)
-        self._notes[note_id] = note
-        return note
+def owned_workspace(workspace_id: Identifier, user: User, db: DB):
+    row = db.execute("SELECT id FROM workspaces WHERE id=%s AND owner_id=%s",
+                     (workspace_id, user["id"])).fetchone()
+    return required(row)["id"]
 
-    def delete(self, note_id: int) -> bool:
-        return self._notes.pop(note_id, None) is not None
+
+Space = Annotated[int, Depends(owned_workspace, scope="function")]
+collection = "/{workspace_id}/notes"
+item = collection + "/{note_id}"
+
+
+@router.get(collection)
+def list_notes(space: Space, db: DB) -> list[Note]:
+    return db.execute(
+        "SELECT * FROM notes WHERE workspace_id=%s ORDER BY updated_at DESC, id DESC",
+        (space,),
+    ).fetchall()
+
+
+@router.post(collection, status_code=201)
+def create_note(data: NoteInput, space: Space, response: Response, db: DB) -> Note:
+    row = db.execute(
+        """INSERT INTO notes (workspace_id,title,body,tags,source_url)
+           VALUES (%s,%s,%s,%s,%s) RETURNING *""", (space, *data.params())
+    ).fetchone()
+    response.headers["Location"] = f"/api/workspaces/{space}/notes/{row['id']}"
+    return row
+
+
+@router.get(item)
+def read_note(note_id: Identifier, space: Space, db: DB) -> Note:
+    return required(db.execute("SELECT * FROM notes WHERE id=%s AND workspace_id=%s",
+                               (note_id, space)).fetchone())
+
+
+@router.put(item)
+def update_note(note_id: Identifier, data: NoteInput, space: Space, db: DB) -> Note:
+    return required(db.execute(
+        """UPDATE notes SET title=%s,body=%s,tags=%s,source_url=%s,updated_at=clock_timestamp()
+           WHERE id=%s AND workspace_id=%s RETURNING *""",
+        (*data.params(), note_id, space),
+    ).fetchone())
+
+
+@router.delete(item, status_code=204)
+def delete_note(note_id: Identifier, space: Space, db: DB):
+    required(db.execute("DELETE FROM notes WHERE id=%s AND workspace_id=%s RETURNING id",
+                        (note_id, space)).fetchone())

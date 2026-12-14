@@ -1,64 +1,156 @@
+import secrets
 import unittest
 
+import psycopg
 from fastapi.testclient import TestClient
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
 from api import create_app
+from database import database_url, connect
+
+SPACES = "/api/workspaces"
+AUTH = "/api/auth/"
+NOTE = {"title": "  Trees  ", "body": "  λ → β\n\tनमस्ते\n"}
 
 
-class NotesApiTests(unittest.TestCase):
+class LibraryTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.schema = "test_" + secrets.token_hex(10)
+        cls.url = make_conninfo(database_url(), options=f"-c search_path={cls.schema}")
+        with psycopg.connect(database_url()) as db:
+            db.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(cls.schema)))
+        cls.addClassCleanup(cls.remove_schema)
+
+    @classmethod
+    def remove_schema(cls):
+        with psycopg.connect(database_url()) as db:
+            db.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(cls.schema)))
+
+    def client(self):
+        return self.enterContext(TestClient(create_app(self.url), base_url="http://localhost"))
+
+    def register(self, client):
+        data = {"username": "user_" + secrets.token_hex(6), "password": secrets.token_hex(12)}
+        response = client.post(AUTH + "register", json=data)
+        self.assertEqual(response.status_code, 201, response.text)
+        space = client.get(SPACES).json()[0]["id"]
+        return data, f"{SPACES}/{space}/notes"
+
     def setUp(self):
-        self.client = TestClient(create_app(), base_url="http://localhost")
-        self.addCleanup(self.client.close)
+        self.a = self.client()
+        self.creds, self.path = self.register(self.a)
 
-    def test_note_lifecycle(self):
-        data = {"title": "  Graphs ", "body": "  A → B\n"}
-        created = self.client.post("/api/notes", json=data)
-        self.assertEqual(created.status_code, 201)
-        path = created.headers["location"]
-        self.assertEqual(path, f"/api/notes/{created.json()['id']}")
-        self.assertEqual(created.json()["title"], "Graphs")
-        self.assertEqual(created.json()["body"], data["body"])
-        self.assertEqual(self.client.get(path).json(), created.json())
-        edited = self.client.put(path, json={"title": "Trees", "body": ""})
-        self.assertEqual(edited.status_code, 200)
-        self.assertEqual(edited.json(), {**created.json(), "title": "Trees", "body": ""})
-        self.assertEqual(self.client.get("/api/notes").json(), [edited.json()])
-        deleted = self.client.delete(path)
-        self.assertEqual(deleted.status_code, 204)
-        self.assertEqual(deleted.content, b"")
-        self.assertEqual(self.client.get("/api/notes").json(), [])
-        self.assertEqual(self.client.get(path).status_code, 404)
-        self.assertEqual(self.client.put(path, json=data).status_code, 404)
-        self.assertEqual(self.client.delete(path).status_code, 404)
+    def create(self, data=NOTE):
+        response = self.a.post(self.path, json=data)
+        self.assertEqual(response.status_code, 201, response.text)
+        return response.headers["location"]
 
-    def test_invalid_writes_leave_original_intact(self):
-        original = self.client.post("/api/notes", json={"title": "Keep", "body": ""})
-        for invalid in [
-            {"title": " \n", "body": "x"},
-            {"title": "A"},
-            {"title": 4, "body": "x"},
-            {"title": "A", "body": None},
-            {"title": "A", "body": "", "id": 2},
-            {"title": "x" * 201, "body": ""},
-            {"title": "A", "body": "x" * 100_001},
-        ]:
-            with self.subTest(fields=list(invalid)):
-                self.assertEqual(self.client.post("/api/notes", json=invalid).status_code, 422)
-                put = self.client.put(original.headers["location"], json=invalid)
-                self.assertEqual(put.status_code, 422)
-                self.assertEqual(self.client.get("/api/notes").json(), [original.json()])
+    def test_lifecycle(self):
+        item = self.create()
+        saved = self.a.get(item).json()
+        self.assertEqual(saved["title"], "Trees")
+        self.assertEqual(saved["body"], NOTE["body"])
+        updated = self.a.put(item, json={"title": "Graphs", "body": ""}).json()
+        self.assertEqual(updated["id"], saved["id"])
+        self.assertEqual(updated["title"], "Graphs")
+        self.assertEqual(self.a.get(self.path).json(), [updated])
+        self.assertEqual(self.a.delete(item).status_code, 204)
+        self.assertEqual(self.a.get(self.path).json(), [])
+        self.assertEqual(self.a.get(item).status_code, 404)
+        self.assertEqual(self.a.put(item, json=NOTE).status_code, 404)
+        self.assertEqual(self.a.delete(item).status_code, 404)
+        self.assertNotEqual(item, self.create())
 
-    def test_fresh_app_has_empty_store(self):
-        self.assertEqual(self.client.get("/api/notes").json(), [])
-        self.assertEqual(self.client.get("/api/notes/abc").status_code, 422)
+    def test_private_even_with_exact_ids(self):
+        item = self.create()
+        b = self.client()
+        _, own = self.register(b)
+        self.assertEqual(b.get(own).json(), [])
+        self.assertEqual(len(b.get(SPACES).json()), 1)
+        self.assertEqual(b.get(self.path).status_code, 404)
+        self.assertEqual(b.post(self.path, json=NOTE).status_code, 404)
+        for target in [item, own + "/" + item.split("/")[-1]]:
+            self.assertEqual(b.get(target).status_code, 404)
+            self.assertEqual(b.put(target, json=NOTE).status_code, 404)
+            self.assertEqual(b.delete(target).status_code, 404)
+        self.assertEqual(self.a.get(item).json()["body"], NOTE["body"])
 
-    def test_unexpected_host_is_rejected(self):
-        result = self.client.get("/api/notes", headers={"Host": "foreign.invalid"})
-        self.assertEqual(result.status_code, 400)
+    def test_reopen_and_login(self):
+        item = self.create({**NOTE, "tags": ["Graphs"], "source_url": "https://example.org/"})
+        self.a.post(AUTH + "logout")
+        reopened = self.client()
+        self.assertEqual(reopened.post(AUTH + "login", json=self.creds).status_code, 200)
+        note = reopened.get(item).json()
+        self.assertEqual(note["tags"], ["graphs"])
+        self.assertEqual(note["source_url"], "https://example.org/")
 
-    def test_editor_and_its_assets_are_served(self):
-        page = self.client.get("/")
-        self.assertEqual(page.status_code, 200)
+    def test_logout_and_expiry(self):
+        old_cookie = self.a.cookies.get("cortex_session")
+        self.assertEqual(self.a.post(AUTH + "logout").status_code, 204)
+        self.a.cookies.set("cortex_session", old_cookie, path="/api")
+        self.assertEqual(self.a.get(SPACES).status_code, 401)
+        self.a.cookies.clear()
+        response = self.a.post(AUTH + "login", json=self.creds)
+        self.assertIn("HttpOnly", response.headers["set-cookie"])
+        self.assertIn("samesite=strict", response.headers["set-cookie"].lower())
+        with connect(self.url) as db:
+            db.execute("UPDATE sessions SET expires_at=now()")
+        self.assertEqual(self.a.get(self.path).status_code, 401)
+
+    def test_login_errors(self):
+        b = self.client()
+        self.assertEqual(b.get(SPACES).status_code, 401)
+        self.assertEqual(b.post(self.path, json=NOTE).status_code, 401)
+        self.assertEqual(b.post(AUTH + "register", json=self.creds).status_code, 409)
+        bad = {**self.creds, "password": "bad-password-1234"}
+        self.assertEqual(b.post(AUTH + "login", json=bad).status_code, 401)
+        result = b.post(AUTH + "register", json={**bad, "password": "tooShort"})
+        self.assertEqual(result.status_code, 422)
+        self.assertNotIn("tooShort", result.text)
+
+    def test_workspaces(self):
+        self.create()
+        result = self.a.post(SPACES, json={"name": "  Reading  "})
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.json()["name"], "Reading")
+        self.assertEqual(self.a.post(SPACES, json={"name": "reading"}).status_code, 409)
+        self.assertEqual(self.a.get(f"{SPACES}/{result.json()['id']}/notes").json(), [])
+
+    def test_rejected_changes_preserve_state(self):
+        item = self.create()
+        before = self.a.get(item).json()
+        for change in [{"title": " \t\n"}, {"body": None}, {"id": 1}, {"workspace_id": 2},
+                       {"body": "a"*100001}, {"tags": [""]}, {"tags": ["x"*33]},
+                       {"source_url": "javascript:alert(1)"}, {"title": "a"*201}]:
+            invalid = {**NOTE, **change}
+            self.assertEqual(self.a.post(self.path, json=invalid).status_code, 422)
+            self.assertEqual(self.a.put(item, json=invalid).status_code, 422)
+        self.assertEqual(self.a.get(self.path).json(), [before])
+
+    def test_duplicate_titles(self):
+        first = self.create()
+        second = self.create({**NOTE, "body": "Another"})
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.a.get(first).json()["body"], NOTE["body"])
+        self.assertEqual(self.a.get(second).json()["body"], "Another")
+
+    def test_browser_boundaries(self):
+        self.assertEqual(self.a.get(SPACES, headers={"Host": "foreign.invalid"}).status_code, 400)
+        self.assertEqual(self.a.post(self.path, json=NOTE,
+                                     headers={"Origin": "http://localhost:9999"}).status_code, 403)
+        self.assertEqual(self.a.get(SPACES).headers["Cache-Control"], "no-store")
+        page = self.a.get("/")
         for asset in ("/static/editor.js", "/static/style.css"):
             self.assertIn(asset, page.text)
-            self.assertEqual(self.client.get(asset).status_code, 200)
+            self.assertEqual(self.a.get(asset).status_code, 200)
+
+    def test_demo_is_separate(self):
+        guest = self.client()
+        self.assertEqual(guest.post(AUTH + "demo").status_code, 201)
+        self.assertTrue(guest.get(AUTH + "me").json()["demo"])
+        self.assertEqual(guest.get(self.path).status_code, 404)
+        space = guest.get(SPACES).json()[0]["id"]
+        library = guest.get(f"{SPACES}/{space}/notes").json()
+        self.assertTrue(any(n["source_url"] and n["tags"] for n in library))

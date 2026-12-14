@@ -1,67 +1,63 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Response
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from notes import Note, NoteStore
+import auth
+import notes
+from database import database_url, migrate
 
 WEB = Path(__file__).with_name("web")
 
 
-class NoteInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    title: str = Field(max_length=200)
-    body: str = Field(max_length=100_000)
+def create_app(url=None):
+    @asynccontextmanager
+    async def lifespan(app):
+        app.state.url = url or database_url()
+        migrate(app.state.url)
+        yield
 
-
-def create_app() -> FastAPI:
-    app = FastAPI(title="Cortex", version="0.1.0")
+    app = FastAPI(title="Cortex", version="0.2.0", lifespan=lifespan)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-    store = NoteStore()
+
+    @app.middleware("http")
+    async def browser_policy(request: Request, call_next):
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            origin = request.headers.get("origin")
+            if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
+                return JSONResponse({"detail": "Invalid origin."}, status_code=403)
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                return JSONResponse({"detail": "Cross-site request rejected."}, status_code=403)
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        if request.url.path == "/":
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
+            )
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request, exc):
+        # Never echo a rejected password or note back in a validation error.
+        location = exc.errors()[0]["loc"]
+        field = location[1] if len(location) > 1 else "request"
+        if field not in {"username", "password", "source_url", "title", "tags", "name", "body"}:
+            field = "request"
+        return JSONResponse({"detail": f"Check the {field} field."}, status_code=422)
 
     @app.get("/", include_in_schema=False)
-    async def home() -> FileResponse:
+    def home():
         return FileResponse(WEB / "index.html")
 
-    @app.get("/api/notes")
-    async def list_notes() -> list[Note]:
-        return store.list_notes()
-
-    @app.post("/api/notes", status_code=201)
-    async def create_note(data: NoteInput, response: Response) -> Note:
-        try:
-            key = store.create(data.title, data.body)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
-        response.headers["Location"] = f"/api/notes/{key}"
-        return await get_note(key)
-
-    @app.get("/api/notes/{note_id}")
-    async def get_note(note_id: int) -> Note:
-        note = store.get(note_id)
-        if note is None:
-            raise HTTPException(404, "Note not found.")
-        return note
-
-    @app.put("/api/notes/{note_id}")
-    async def update_note(note_id: int, data: NoteInput) -> Note:
-        try:
-            note = store.update(note_id, data.title, data.body)
-        except ValueError as exc:
-            raise HTTPException(422, str(exc)) from exc
-        if note is None:
-            raise HTTPException(404, "Note not found.")
-        return note
-
-    @app.delete("/api/notes/{note_id}", status_code=204)
-    async def delete_note(note_id: int) -> Response:
-        if not store.delete(note_id):
-            raise HTTPException(404, "Note not found.")
-        return Response(status_code=204)
-
+    app.include_router(auth.router)
+    app.include_router(notes.router)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
     return app
 
