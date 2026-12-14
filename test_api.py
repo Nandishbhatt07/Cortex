@@ -164,3 +164,71 @@ class LibraryTests(unittest.TestCase):
         space = guest.get(SPACES).json()[0]["id"]
         library = guest.get(f"{SPACES}/{space}/notes").json()
         self.assertTrue(any(n["source_url"] and n["tags"] for n in library))
+
+    @property
+    def search_url(self):
+        return self.path.removesuffix("/notes") + "/search"
+
+    def find(self, q, **kwargs):
+        result = self.a.post(self.search_url, json={"q": q, **kwargs})
+        self.assertEqual(result.status_code, 200, result.text)
+        return result.json()
+
+    def test_search_weights_stemming_and_excerpt(self):
+        self.create({"title": "Planets", "body": ""})
+        self.create({"title": "Notes", "body": "", "tags": ["planet"]})
+        self.create({"title": "Research", "body": "Intro. " * 50 + "A planet orbits a star. Observe the planet."})
+        self.create({"title": "Link", "body": "", "source_url": "https://planet.example.org/"})
+        hits = self.find("planet")["hits"]
+        self.assertEqual([h["title"] for h in hits], ["Planets", "Notes", "Research", "Link"])
+        self.assertIn("planet", hits[2]["excerpt"])
+        self.assertNotIn("<b>", hits[2]["excerpt"])
+        self.assertGreater(hits[0]["score"], hits[1]["score"])
+        self.assertEqual(self.find("planet.example.org")["hits"][0]["title"], "Link")
+
+    def test_search_operators_filters_and_paging(self):
+        self.create({"title": "Graph algorithms", "body": "", "tags": ["research"]})
+        self.create({"title": "Graph traversal algorithms", "body": "Trees", "tags": ["code"],
+                     "source_url": "https://example.org/"})
+        self.assertEqual(len(self.find('"graph algorithms"')["hits"]), 1)
+        self.assertEqual(len(self.find("graph -tree")["hits"]), 1)
+        self.assertEqual(len(self.find("tree OR research")["hits"]), 2)
+        self.assertEqual(len(self.find("graph", kind="bookmark", tag="CODE")["hits"]), 1)
+        self.assertEqual(self.find("graph", kind="note", tag="code")["hits"], [])
+        first = self.find("graph", sort="alpha", limit=1)
+        second = self.find("graph", sort="alpha", limit=1, offset=1)
+        self.assertTrue(first["has_more"])
+        self.assertFalse(second["has_more"])
+        self.assertNotEqual(first["hits"][0]["id"], second["hits"][0]["id"])
+        self.assertEqual(self.find("graph", sort="date")["hits"][0]["title"],
+                         "Graph traversal algorithms")
+
+    def test_search_reindexes_edits_and_deletes(self):
+        path = self.create({"title": "Comets", "body": "meteor", "tags": ["orbital"]})
+        self.assertTrue(self.find("meteor")["hits"])
+        self.a.put(path, json={"title": "Stars", "body": "solar"})
+        self.assertFalse(self.find("comets OR meteor OR orbital")["hits"])
+        self.assertTrue(self.find("solar")["hits"])
+        self.a.delete(path)
+        self.assertFalse(self.find("solar")["hits"])
+
+    def test_search_is_private(self):
+        self.create({"title": "Confidential", "body": "private", "tags": ["secret"]})
+        b = self.client()
+        payload = {"q": "confidential"}
+        self.assertEqual(b.post(self.search_url, json=payload).status_code, 401)
+        _, other = self.register(b)
+        self.assertEqual(b.post(self.search_url, json=payload).status_code, 404)
+        self.assertEqual(b.post(other.removesuffix("/notes") + "/search", json=payload).json(),
+                         {"hits": [], "has_more": False})
+        empty = self.a.post(SPACES, json={"name": "Separate"}).json()["id"]
+        self.assertEqual(self.a.post(f"{SPACES}/{empty}/search", json=payload).json()["hits"], [])
+
+    def test_search_limits_and_empty_terms(self):
+        self.create()
+        for q in ("the and", "...", "-graph", "zzznomatch"):
+            self.assertEqual(self.find(q)["hits"], [])
+        for data in ({"q": "   "}, {"q": "q"*257}, {"q": "x\0y"}, {"limit": 0},
+                     {"limit": 31}, {"offset": -1}, {"sort": "unknown"}, {"kind": "invalid"}):
+            response = self.a.post(self.search_url, json={"q": "tree", **data})
+            self.assertEqual(response.status_code, 422)

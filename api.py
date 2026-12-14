@@ -12,6 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import auth
 import notes
+import search
 from database import database_url, migrate
 
 WEB = Path(__file__).with_name("web")
@@ -39,7 +40,7 @@ def create_app(url=None):
         migrate(app.state.url)
         yield
 
-    app = FastAPI(title="Cortex", version="0.3.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.4.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
@@ -67,7 +68,8 @@ def create_app(url=None):
         # Never echo a rejected password or note back in a validation error.
         location = exc.errors()[0]["loc"]
         field = location[1] if len(location) > 1 else "request"
-        if field not in {"username", "password", "source_url", "title", "tags", "name", "body"}:
+        if field not in {"username", "password", "source_url", "title", "tags", "name", "body",
+                         "q", "tag", "kind", "sort", "limit", "offset"}:
             field = "request"
         return JSONResponse({"detail": f"Check the {field} field."}, status_code=422)
 
@@ -77,6 +79,7 @@ def create_app(url=None):
 
     app.include_router(auth.router)
     app.include_router(notes.router)
+    app.include_router(search.router)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
     return app
 
