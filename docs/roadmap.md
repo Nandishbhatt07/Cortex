@@ -73,6 +73,12 @@ Keep one owner on the workspace. An invitation addresses one registered account 
 
 The API checks a current grant for each read, content change or owner action. Storing the role in a long-lived session would make revocation dependent on cache invalidation. A shared lock on the grant orders requests against removal or downgrade. Permission changes cancel the affected editor's unpublished document jobs in the same transaction. The [permissions matrix](07-collaboration.md) documents the implications for downloads, prior versions and already delivered content.
 
+### Decision 011 · Index passages locally and fuse rankings
+
+After measuring the lexical baseline, add a pinned local MiniLM encoder. This keeps private text on the development machine and makes inference reproducible, at the cost of local CPU and model storage. Split longer items into overlapping passages and rank by each item's strongest passage. Invalidate stale passages when the content changes. Publish only if the original queue ticket is still current.
+
+Keep keyword search as the default for operators, exact identifiers and installations without model files. Reciprocal rank fusion combines two result lists without requiring the raw scores to share a scale. The [held-out evaluation](08-hybrid-search.md) found a gain for paraphrases and equal hit rates for the two model-backed modes. PostgreSQL stores normalized arrays so the same database works with stock portable PostgreSQL and pgvector. Revisit native indexing after measuring larger corpora.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -87,3 +93,4 @@ The API checks a current grant for each read, content change or owner action. St
 | 2026-12-14 | [Milestone 5](05-documents.md) local demo verified, review open | 25 backend and 11 frontend tests passed, including lease recovery, duplicate uploads, access isolation and an active search during processing. Verified PDF import, text replacement, preview and restore in the browser. Only the restored keyword matched after restore. Student walkthrough and remote CI remain pending. |
 | 2026-12-15 | [Milestone 6](06-links-and-capture.md) local graph and capture review verified, review open | 28 backend, 15 frontend and 2 simulated popup tests passed. Verified links between notes, a PDF and bookmarks, backlink navigation, desktop and narrow layouts and duplicate capture in the demo. Real toolbar installation, student walkthrough and remote CI remain pending. |
 | 2026-12-15 | [Milestone 7](07-collaboration.md) local demo verified, review open | 33 backend, 19 frontend and 2 popup tests passed. Verified an invitation, acceptance, viewer access, promotion, editing and removal in an isolated two-account browser demo. Revocation cleared the open item while the owner retained the edit. Verified the original demo graph after migration. Student walkthrough and remote CI remain pending. |
+| 2026-12-15 | [Milestone 8](08-hybrid-search.md) local demo verified, review open | 39 backend, 20 frontend and 2 popup tests passed. Verified a paraphrase, combined match labels and document filtering in the browser. In 198 measured requests across 1,020 synthetic items, keyword found 10/20 targets in the top five. Semantic and hybrid each found 18/20. Used portable PostgreSQL 17.12 array scoring. Native pgvector, remote CI and student walkthrough remain unverified. |

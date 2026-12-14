@@ -124,3 +124,25 @@ class RetrievalTests(unittest.TestCase):
             for mode in ("semantic", "hybrid"):
                 response = viewer.post(self.base + "/search", json={"q": QUERY, "mode": mode})
                 self.assertEqual(response.status_code, 404)
+
+    def test_hybrid_fuses_both_rankings_and_keeps_single_source_hits(self):
+        # The second-place item on both lists should outrank either single-list leader.
+        for title in ("Raven", "Raven", "Black bird"):
+            self.add({"title": title, "body": ""})
+        jobs = self.db.execute("SELECT * FROM embedding_queue ORDER BY note_id").fetchall()
+        query = [1.0, 0.0] + [0.0] * 382
+        vectors = [[0.8, 0.6] + [0.0] * 382, [0.0, 1.0] + [0.0] * 382, query]
+        for job, vector in zip(jobs, vectors, strict=True):
+            self.assertTrue(embeddings.publish(self.db, job, [("", vector)]))
+            self.assertFalse(embeddings.publish(self.db, job, [("", query)]))
+        with patch("embeddings.encoder") as model:
+            model.return_value.query.return_value = query
+            ranked = self.find("raven", "hybrid")["hits"]
+            with patch("search.has_pgvector", return_value=False):
+                portable = self.find("raven", "hybrid")["hits"]
+        self.assertEqual(ranked, portable)
+        self.assertEqual(len(ranked), 3)
+        self.assertEqual(ranked[0]["id"], jobs[0]["note_id"])
+        self.assertEqual([h["matched_by"] for h in ranked], ["both", "semantic", "keyword"])
+        self.assertAlmostEqual(ranked[0]["score"], 2 / 62)
+        self.assertAlmostEqual(ranked[1]["score"], 1 / 61)

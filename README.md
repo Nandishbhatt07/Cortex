@@ -1,6 +1,6 @@
 # Cortex
 
-Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs with PostgreSQL full-text ranking. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
+Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs using keyword, semantic or hybrid retrieval. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
 
 **Local development only.** Run on loopback with synthetic data. Accounts control HTTP access. Anyone with access to the database or the local credentials can read the underlying notes. There is no account recovery, login throttling, or production deployment yet.
 
@@ -10,11 +10,14 @@ Run these commands from the repository root with [uv](https://docs.astral.sh/uv/
 
 ```powershell
 uv sync --locked
+uv run --locked python model_files.py
 ```
+
+The second command downloads and verifies the pinned MiniLM tokenizer and CPU model in `.local/minilm` (about 24 MB combined). Run it once for semantic and hybrid search. Query and document inference then run locally. With the model absent, keyword search stays available and three model-dependent tests skip.
 
 ### Option A · Docker Compose
 
-Copy `.env.example` to `.env` **only for a fresh setup**. Set `POSTGRES_PASSWORD` to a random alphanumeric value. The local URL uses this variable. Start PostgreSQL 17 with its named volume.
+Copy `.env.example` to `.env` **only for a fresh setup**. Set `POSTGRES_PASSWORD` to a random alphanumeric value. The local URL uses this variable. Start PostgreSQL 17 with the pgvector image and its named volume. Fresh databases enable the extension automatically. See [existing volume setup](docs/08-hybrid-search.md#database-options) if upgrading.
 
 ```powershell
 docker compose up -d --wait
@@ -24,7 +27,7 @@ Use `docker compose stop` to stop it with data intact.
 
 ### Option B · Portable PostgreSQL on Windows x64
 
-This is the setup used for the local demonstration. It requires npm for the first download only. Skip the install command on subsequent runs.
+This is the setup used for the local demonstration. It supports all three modes using exact scoring on PostgreSQL arrays. It requires npm for the first download only. Skip the install command on subsequent runs.
 
 ```powershell
 npm.cmd install --prefix .local --ignore-scripts --no-audit --no-fund @embedded-postgres/windows-x64@17.12.0-beta.19
@@ -52,7 +55,7 @@ Open [Cortex](http://127.0.0.1:8030/) or the [interactive API](http://127.0.0.1:
 1. Choose **Explore a sample library** if signed out. Under **Connections**, select **Graph traversal** and follow **NetworkX library**. New sample workspaces include this link. Use **Manage links** to add your own. Switch back to **Library**.
 2. Choose **Add item**. Enter a title, a source URL and the tags `research, graphs`. Save, then check **Bookmarks**. Cortex stores the URL without downloading the page.
 3. Choose **New workspace** in the sidebar. Switch back to **Research lab** to find the saved item.
-4. Search for `graphs OR databases`. Combine **Bookmarks** and **#graphs**, then clear the search. Try `"graph traversal"` for a phrase match.
+4. Search for `graphs OR databases`. Combine **Bookmarks** and **#graphs**, then clear the search. Try `"graph traversal"` for a phrase match. For a paraphrase, enter `how to get through a labyrinth` and compare **Keyword**, **Semantic** and **Hybrid**. Allow the background worker to finish indexing new items.
 5. Choose **Import** to add a trusted text-based PDF, UTF-8 text file or Markdown file up to 5 MiB. Search for a phrase from the document. Open the item and choose **Upload new version**, then use **Version history** to restore the original. [Try the two-file demo](docs/05-documents.md).
 6. Try the [browser extension and bookmark review](docs/06-links-and-capture.md#save-a-page-from-chrome-or-edge). Repeat a capture to see how Cortex handles duplicate URLs.
 7. On a registered local account, use **Sharing & invitations** in the sidebar to invite another local username. See the [two-account walkthrough and permission matrix](docs/07-collaboration.md).
@@ -77,6 +80,7 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 ## Project guide
 
 - [Roadmap and engineering decisions](docs/roadmap.md)
+- [Semantic search, hybrid ranking and held-out evaluation](docs/08-hybrid-search.md)
 - [Workspace collaboration and access control](docs/07-collaboration.md)
 - [Knowledge graph, backlinks and browser capture](docs/06-links-and-capture.md)
 - [Document processing, downloads and history](docs/05-documents.md)
@@ -85,4 +89,4 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 - [Private workspaces and review questions](docs/02-workspaces.md)
 - [Original note exercise](docs/01-notes.md)
 
-The browser still loads the active workspace for browsing. Search queries use the PostgreSQL index and return ranked pages. Run `uv run --locked python benchmark_search.py` to repeat the synthetic search benchmark. The local worker starts automatically with FastAPI and uses PostgreSQL for its queue. Semantic search and grounded answers remain on the roadmap.
+The browser still loads the active workspace for browsing. Keyword search uses the PostgreSQL full-text index, and semantic retrieval scores eligible passages. Run `uv run --locked python benchmark_search.py` for the original lexical baseline or `uv run --locked python benchmark_hybrid.py` to compare all three modes. The document and embedding workers start with FastAPI and use PostgreSQL for their queues. Grounded answers are the next roadmap item.

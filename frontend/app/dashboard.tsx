@@ -34,7 +34,7 @@ import {
   Workspace,
   workspaceLabel,
 } from "./library";
-import { useSearch, SearchTools, Pagination } from "./search";
+import { useSearch, SearchTools, Pagination, Mode, Hit } from "./search";
 import { ImportDialog } from "./documents";
 import { Sharing } from "./sharing";
 import { Connections, useLinks } from "./graph";
@@ -279,8 +279,9 @@ function LibraryView({
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState("date");
   const [searchOrder, setSearchOrder] = useState("relevance");
+  const [mode, setMode] = useState<Mode>("keyword");
   const term = query.trim();
-  const results = useSearch(space.id, term, view, tag, searchOrder);
+  const results = useSearch(space.id, term, view, tag, searchOrder, mode);
   const refreshSearch = results.retry;
   const [compact, setCompact] = useState(false);
   const [editor, setEditor] = useState<Item | null | undefined>();
@@ -487,6 +488,12 @@ function LibraryView({
         <section className="content">
           {term ? (
             <SearchTools
+              mode={mode}
+              setMode={(next) => {
+                setMode(next);
+                setSearchOrder("relevance");
+              }}
+              indexing={results.indexing}
               view={view}
               tag={tag}
               tags={tags}
@@ -578,7 +585,13 @@ function LibraryView({
           ) : filtered.length === 0 ? (
             <div className="empty">
               <Library />
-              <h2>{filteredView ? "No matching items" : "Nothing here yet"}</h2>
+              <h2>
+                {results.indexing
+                  ? "Waiting for the search index"
+                  : filteredView
+                    ? "No matching items"
+                    : "Nothing here yet"}
+              </h2>
               {filteredView ? (
                 <button className="text" onClick={() => select("Library", "", true)}>
                   Clear filters
@@ -614,6 +627,7 @@ function LibraryView({
                   item={item}
                   open={() => setEditor(item)}
                   pick={setTag}
+                  match={mode === "hybrid" && term ? (item as Hit).matched_by : undefined}
                   excerpt={
                     "excerpt" in item && typeof item.excerpt === "string" ? item.excerpt : undefined
                   }
@@ -681,7 +695,9 @@ function Card({
   open,
   pick,
   excerpt,
+  match,
 }: {
+  match?: Hit["matched_by"];
   item: Item;
   excerpt?: string;
   open: () => void;
@@ -708,6 +724,15 @@ function Card({
           </time>
         </span>
         <strong>{item.title}</strong>
+        {match && (
+          <span className={"matchType " + match}>
+            {match === "both"
+              ? "Keyword + meaning"
+              : match === "semantic"
+                ? "Meaning match"
+                : "Keyword match"}
+          </span>
+        )}
         <span className="preview">{excerpt || item.body || link || "Empty note"}</span>
       </button>
       <div className="chips">

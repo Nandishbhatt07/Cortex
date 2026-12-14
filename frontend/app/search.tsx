@@ -1,14 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, X, Blend, BrainCircuit } from "lucide-react";
 import { api, Item, message, View } from "./library";
 
-export type Hit = Item & { score: number; excerpt: string };
-type Page = { hits: Hit[]; has_more: boolean };
+export type Mode = "keyword" | "semantic" | "hybrid";
+export type Hit = Item & {
+  score: number;
+  excerpt: string;
+  matched_by?: "keyword" | "semantic" | "both";
+};
+const modes = [
+  ["keyword", "Keyword", Search],
+  ["semantic", "Semantic", BrainCircuit],
+  ["hybrid", "Hybrid", Blend],
+] as const;
+type Page = { hits: Hit[]; has_more: boolean; indexing?: number };
 type Result = { key: string; page?: Page; error?: string };
 
 const limit = 12;
 
-export function useSearch(space: number, q: string, view: View, tag: string, sort: string) {
+export function useSearch(
+  space: number,
+  q: string,
+  view: View,
+  tag: string,
+  sort: string,
+  mode: Mode,
+) {
   const kind =
     view === "Documents"
       ? "document"
@@ -17,7 +34,7 @@ export function useSearch(space: number, q: string, view: View, tag: string, sor
         : view === "Bookmarks"
           ? "bookmark"
           : "all";
-  const filters = JSON.stringify([space, q, kind, tag, sort]);
+  const filters = JSON.stringify([space, q, kind, tag, sort, mode]);
   const [cursor, setCursor] = useState({ filters, offset: 0 });
   const offset = cursor.filters === filters ? cursor.offset : 0;
   const [attempt, setAttempt] = useState(0);
@@ -40,7 +57,7 @@ export function useSearch(space: number, q: string, view: View, tag: string, sor
         const page = await api<Page>(
           "/api/workspaces/" + space + "/search",
           "POST",
-          { q, kind, tag: tag || null, sort, limit, offset },
+          { q, mode, kind, tag: tag || null, sort, limit, offset },
           controller.signal,
         );
         if (!controller.signal.aborted) setResult({ key, page });
@@ -52,10 +69,17 @@ export function useSearch(space: number, q: string, view: View, tag: string, sor
       clearTimeout(timer);
       controller.abort();
     };
-  }, [space, q, kind, tag, sort, offset, key]);
+  }, [space, q, kind, tag, sort, mode, offset, key]);
 
   const current = result?.key === key ? result : undefined;
+  const indexing = current?.page?.indexing ?? 0;
+  useEffect(() => {
+    if (!indexing) return;
+    const refresh = setTimeout(retry, 3000);
+    return () => clearTimeout(refresh);
+  }, [indexing, retry, key]);
   return {
+    indexing,
     rows: current?.page?.hits ?? [],
     pending: Boolean(q && !current),
     error: current?.error,
@@ -68,12 +92,18 @@ export function useSearch(space: number, q: string, view: View, tag: string, sor
 }
 
 export function SearchTools({
+  mode,
+  setMode,
+  indexing,
   view,
   tag,
   tags,
   choose,
   clear,
 }: {
+  mode: Mode;
+  setMode: (mode: Mode) => void;
+  indexing: number;
   view: View;
   tag: string;
   tags: [string, number][];
@@ -82,6 +112,14 @@ export function SearchTools({
 }) {
   return (
     <div className="searchTools">
+      <div className="modes" role="group" aria-label="Search mode">
+        {modes.map(([id, label, Icon]) => (
+          <button key={id} aria-pressed={mode === id} onClick={() => setMode(id)}>
+            <Icon />
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="searchFilters">
         <select
           aria-label="Item type"
@@ -112,10 +150,23 @@ export function SearchTools({
         </button>
       </div>
       <p>
-        <Search />
-        Try <code>"graph traversal"</code> for a phrase, <code>OR</code> for alternatives or{" "}
-        <code>-trees</code> to exclude a term.
+        {mode === "keyword" ? (
+          <>
+            Try <code>"graph traversal"</code> for a phrase, <code>OR</code> for alternatives or{" "}
+            <code>-trees</code> to exclude a term.
+          </>
+        ) : mode === "semantic" ? (
+          "Find related ideas, even when the words differ. Try “finding a route through a labyrinth”."
+        ) : (
+          "Combines keyword and meaning matches. Use Keyword for strict phrases and exclusions."
+        )}
       </p>
+      {indexing > 0 && (
+        <div className="indexStatus" role="status">
+          Indexing {indexing} {indexing === 1 ? "item" : "items"} in this workspace. Results will
+          refresh automatically.
+        </div>
+      )}
     </div>
   );
 }

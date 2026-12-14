@@ -1553,3 +1553,58 @@ aside {
     min-width: 110px;
   }
 }
+
+.modes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 4px;
+  background: #e6e0fa;
+  border-radius: 12px;
+  gap: 3px;
+  margin-bottom: 16px;
+}
+.modes button {
+  padding: 7px 15px;
+  font-size: 13px;
+  color: #635b80;
+  font-weight: 600;
+}
+.modes button svg {
+  width: 16px;
+  height: 16px;
+}
+.modes button[aria-pressed="true"] {
+  background: white;
+  color: var(--purple);
+  box-shadow: 0 1px 4px #42249724;
+}
+.modes button:hover:not([aria-pressed="true"]) {
+  background: #f2efff;
+}
+.searchTools .indexStatus {
+  margin-top: 9px;
+  font-size: 13px;
+  color: #145e60;
+}
+.matchType {
+  color: #55479e;
+  font-size: 12px;
+  font-weight: 560;
+}
+.matchType.both {
+  color: #09786a;
+}
+@media (max-width: 540px) {
+  .modes {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+  .modes button {
+    padding: 7px 3px;
+    flex: 1;
+    font-size: 12px;
+  }
+  .modes button svg {
+    display: none;
+  }
+}

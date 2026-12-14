@@ -157,6 +157,7 @@ test("ranked results use the server's order and combine type, tag, sort and page
   await screen.findByText("Found NetworkX");
   assert.deepEqual(calls.at(-1), {
     q: "tree",
+    mode: "keyword",
     kind: "bookmark",
     tag: "graphs",
     sort: "date",
@@ -300,4 +301,36 @@ test("closing an import while processing refreshes an active search when ready",
   fireEvent.click(screen.getByLabelText("Close dialog"));
   await screen.findByRole("button", { name: "Open Trees" });
   assert.equal(searches, 2);
+});
+
+test("switching search modes resets pagination and shows evidence for hybrid matches", async () => {
+  const requests: Record<string, unknown>[] = [];
+  global.fetch = async (path, init) => {
+    if (String(path).endsWith("/notes")) return Response.json([row, link]);
+    const data = JSON.parse(String(init?.body));
+    requests.push(data);
+    if (data.mode === "semantic") return Response.json({ hits: [], indexing: 1, has_more: false });
+    const hits =
+      data.mode === "hybrid"
+        ? [
+            { ...row, matched_by: "both", excerpt: "Trees and graphs" },
+            { ...link, matched_by: "semantic", excerpt: "Network diagrams" },
+          ]
+        : [row];
+    return Response.json({ hits, has_more: !data.offset });
+  };
+  render(dashboard);
+  await screen.findByText("Trees");
+  fireEvent.change(screen.getByLabelText("Search library"), { target: { value: "paths" } });
+  fireEvent.click(await screen.findByText("Next"));
+  await screen.findByText("Page 2");
+  fireEvent.click(screen.getByText("Semantic"));
+  await screen.findByText(/Indexing 1 item/);
+  assert.equal(requests.at(-1)?.offset, 0);
+  fireEvent.click(screen.getByText("Hybrid"));
+  await screen.findByText("Keyword + meaning");
+  assert.ok(screen.getByText("Meaning match"));
+  assert.equal(screen.queryByText(/Indexing 1 item/), null);
+  assert.equal(requests.at(-1)?.mode, "hybrid");
+  assert.equal(requests.at(-1)?.q, "paths");
 });

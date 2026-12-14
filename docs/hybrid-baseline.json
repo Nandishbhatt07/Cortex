@@ -1,0 +1,644 @@
+{
+  "commit": "c1ea386486394144006d6f21ab01419a3ea081b7",
+  "environment": {
+    "postgres": "17.12",
+    "scoring": "PostgreSQL real[]",
+    "python": "3.13.18",
+    "os": "Windows-11-10.0.26300-SP0",
+    "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "logical_cores": 16,
+    "onnxruntime": "1.32.0"
+  },
+  "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+  "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "threshold": 0.28,
+  "rrf_k": 60,
+  "cost": {
+    "external_inference_charges_usd": 0,
+    "model_bytes": 23046789,
+    "index_seconds_including_model_load": 4.3,
+    "passages": 1020,
+    "indexed": 1020,
+    "bytes": 2170880
+  },
+  "scope": "TestClient includes session, DB connection and query inference. Excludes browser and network.",
+  "concurrency": 1,
+  "warmup_passes": 1,
+  "measured_passes": 3,
+  "positives": 20,
+  "negative_controls": 2,
+  "modes": {
+    "keyword": {
+      "hits_at_5": 10,
+      "top_1": 10,
+      "mrr_at_5": 0.5,
+      "negative_controls_empty": 2,
+      "requests": 66,
+      "p50_ms": 97.39,
+      "p95_ms": 218.69,
+      "judgments": [
+        {
+          "q": "shrink image files",
+          "target": "Photo archive",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "night train to Chennai",
+          "target": "Rail itinerary",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "fix a dripping sink",
+          "target": "Leaky tap",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "transport furniture",
+          "target": "Office move",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "software engineer recruitment",
+          "target": "Hiring loop",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "who handles incidents on Saturday",
+          "target": "On-call rotation",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "scholarships for a master's degree",
+          "target": "Tuition waiver",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "reduce urban heat",
+          "target": "Street trees",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "when can I claim trip costs",
+          "target": "Expense policy",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "preserving groceries at low temperature",
+          "target": "Cold storage",
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "DNS resolver",
+          "target": "DNS resolver",
+          "top5": [
+            "DNS resolver"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "Parquet column",
+          "target": "Columnar storage",
+          "top5": [
+            "Columnar storage"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "camera defects",
+          "target": "Vision pipeline",
+          "top5": [
+            "Vision pipeline"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "dining philosophers deadlock",
+          "target": "Concurrency lab",
+          "top5": [
+            "Concurrency lab"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "Kafka partitions",
+          "target": "Event ingestion",
+          "top5": [
+            "Event ingestion"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "LED721",
+          "target": "Defect LED721",
+          "top5": [
+            "Defect LED721"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "room Kestrel",
+          "target": "Meeting minutes",
+          "top5": [
+            "Meeting minutes"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "standby power",
+          "target": "Battery logs",
+          "top5": [
+            "Battery logs"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "receipt tax",
+          "target": "Invoice parser",
+          "top5": [
+            "Invoice parser"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "tomato seeds",
+          "target": "Spring garden",
+          "top5": [
+            "Spring garden"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "medieval lute tablature",
+          "target": null,
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "quasar spectroscopy",
+          "target": null,
+          "top5": [],
+          "rank": null
+        }
+      ]
+    },
+    "semantic": {
+      "hits_at_5": 18,
+      "top_1": 18,
+      "mrr_at_5": 0.9,
+      "negative_controls_empty": 2,
+      "requests": 66,
+      "p50_ms": 148.72,
+      "p95_ms": 269.37,
+      "judgments": [
+        {
+          "q": "shrink image files",
+          "target": "Photo archive",
+          "top5": [
+            "Photo archive",
+            "Weekly review 409",
+            "Weekly review 698",
+            "Weekly review 987",
+            "Weekly review 120"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "night train to Chennai",
+          "target": "Rail itinerary",
+          "top5": [
+            "Rail itinerary",
+            "Weekly review 737"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "fix a dripping sink",
+          "target": "Leaky tap",
+          "top5": [
+            "Leaky tap"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "transport furniture",
+          "target": "Office move",
+          "top5": [
+            "Weekly review 293",
+            "Weekly review 582",
+            "Weekly review 4",
+            "Weekly review 646",
+            "Weekly review 871"
+          ],
+          "rank": null
+        },
+        {
+          "q": "software engineer recruitment",
+          "target": "Hiring loop",
+          "top5": [
+            "Hiring loop"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "who handles incidents on Saturday",
+          "target": "On-call rotation",
+          "top5": [
+            "On-call rotation",
+            "Weekly review 456",
+            "Weekly review 966",
+            "Weekly review 243",
+            "Weekly review 677"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "scholarships for a master's degree",
+          "target": "Tuition waiver",
+          "top5": [
+            "Tuition waiver"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "reduce urban heat",
+          "target": "Street trees",
+          "top5": [
+            "Weekly review 629",
+            "Weekly review 530",
+            "Weekly review 340",
+            "Weekly review 57",
+            "Weekly review 394"
+          ],
+          "rank": null
+        },
+        {
+          "q": "when can I claim trip costs",
+          "target": "Expense policy",
+          "top5": [
+            "Expense policy",
+            "Weekly review 272",
+            "Weekly review 850",
+            "Weekly review 16",
+            "Weekly review 561"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "preserving groceries at low temperature",
+          "target": "Cold storage",
+          "top5": [
+            "Cold storage",
+            "Weekly review 636"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "DNS resolver",
+          "target": "DNS resolver",
+          "top5": [
+            "DNS resolver"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "Parquet column",
+          "target": "Columnar storage",
+          "top5": [
+            "Columnar storage"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "camera defects",
+          "target": "Vision pipeline",
+          "top5": [
+            "Vision pipeline"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "dining philosophers deadlock",
+          "target": "Concurrency lab",
+          "top5": [
+            "Concurrency lab",
+            "Meeting minutes",
+            "Weekly review 652",
+            "Weekly review 395",
+            "Weekly review 363"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "Kafka partitions",
+          "target": "Event ingestion",
+          "top5": [
+            "Event ingestion"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "LED721",
+          "target": "Defect LED721",
+          "top5": [
+            "Defect LED721",
+            "Weekly review 692",
+            "Weekly review 785",
+            "Weekly review 641",
+            "Weekly review 981"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "room Kestrel",
+          "target": "Meeting minutes",
+          "top5": [
+            "Meeting minutes",
+            "Weekly review 786",
+            "Weekly review 70",
+            "Weekly review 157",
+            "Weekly review 648"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "standby power",
+          "target": "Battery logs",
+          "top5": [
+            "Battery logs"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "receipt tax",
+          "target": "Invoice parser",
+          "top5": [
+            "Invoice parser",
+            "Expense policy",
+            "Weekly review 299",
+            "Weekly review 401"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "tomato seeds",
+          "target": "Spring garden",
+          "top5": [
+            "Spring garden",
+            "Weekly review 695",
+            "Weekly review 984",
+            "Weekly review 253",
+            "Weekly review 559"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "medieval lute tablature",
+          "target": null,
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "quasar spectroscopy",
+          "target": null,
+          "top5": [],
+          "rank": null
+        }
+      ]
+    },
+    "hybrid": {
+      "hits_at_5": 18,
+      "top_1": 18,
+      "mrr_at_5": 0.9,
+      "negative_controls_empty": 2,
+      "requests": 66,
+      "p50_ms": 160.13,
+      "p95_ms": 267.29,
+      "judgments": [
+        {
+          "q": "shrink image files",
+          "target": "Photo archive",
+          "top5": [
+            "Photo archive",
+            "Weekly review 409",
+            "Weekly review 698",
+            "Weekly review 987",
+            "Weekly review 120"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "night train to Chennai",
+          "target": "Rail itinerary",
+          "top5": [
+            "Rail itinerary",
+            "Weekly review 737"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "fix a dripping sink",
+          "target": "Leaky tap",
+          "top5": [
+            "Leaky tap"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "transport furniture",
+          "target": "Office move",
+          "top5": [
+            "Weekly review 293",
+            "Weekly review 582",
+            "Weekly review 4",
+            "Weekly review 646",
+            "Weekly review 871"
+          ],
+          "rank": null
+        },
+        {
+          "q": "software engineer recruitment",
+          "target": "Hiring loop",
+          "top5": [
+            "Hiring loop"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "who handles incidents on Saturday",
+          "target": "On-call rotation",
+          "top5": [
+            "On-call rotation",
+            "Weekly review 456",
+            "Weekly review 966",
+            "Weekly review 243",
+            "Weekly review 677"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "scholarships for a master's degree",
+          "target": "Tuition waiver",
+          "top5": [
+            "Tuition waiver"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "reduce urban heat",
+          "target": "Street trees",
+          "top5": [
+            "Weekly review 629",
+            "Weekly review 530",
+            "Weekly review 340",
+            "Weekly review 57",
+            "Weekly review 394"
+          ],
+          "rank": null
+        },
+        {
+          "q": "when can I claim trip costs",
+          "target": "Expense policy",
+          "top5": [
+            "Expense policy",
+            "Weekly review 272",
+            "Weekly review 850",
+            "Weekly review 16",
+            "Weekly review 561"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "preserving groceries at low temperature",
+          "target": "Cold storage",
+          "top5": [
+            "Cold storage",
+            "Weekly review 636"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "DNS resolver",
+          "target": "DNS resolver",
+          "top5": [
+            "DNS resolver"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "Parquet column",
+          "target": "Columnar storage",
+          "top5": [
+            "Columnar storage"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "camera defects",
+          "target": "Vision pipeline",
+          "top5": [
+            "Vision pipeline"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "dining philosophers deadlock",
+          "target": "Concurrency lab",
+          "top5": [
+            "Concurrency lab",
+            "Meeting minutes",
+            "Weekly review 652",
+            "Weekly review 395",
+            "Weekly review 363"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "Kafka partitions",
+          "target": "Event ingestion",
+          "top5": [
+            "Event ingestion"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "LED721",
+          "target": "Defect LED721",
+          "top5": [
+            "Defect LED721",
+            "Weekly review 692",
+            "Weekly review 785",
+            "Weekly review 641",
+            "Weekly review 981"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "room Kestrel",
+          "target": "Meeting minutes",
+          "top5": [
+            "Meeting minutes",
+            "Weekly review 786",
+            "Weekly review 70",
+            "Weekly review 157",
+            "Weekly review 648"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "standby power",
+          "target": "Battery logs",
+          "top5": [
+            "Battery logs"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "receipt tax",
+          "target": "Invoice parser",
+          "top5": [
+            "Invoice parser",
+            "Expense policy",
+            "Weekly review 299",
+            "Weekly review 401"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "tomato seeds",
+          "target": "Spring garden",
+          "top5": [
+            "Spring garden",
+            "Weekly review 695",
+            "Weekly review 984",
+            "Weekly review 253",
+            "Weekly review 559"
+          ],
+          "rank": 1
+        },
+        {
+          "q": "medieval lute tablature",
+          "target": null,
+          "top5": [],
+          "rank": null
+        },
+        {
+          "q": "quasar spectroscopy",
+          "target": null,
+          "top5": [],
+          "rank": null
+        }
+      ]
+    }
+  },
+  "errors": []
+}
