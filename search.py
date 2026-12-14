@@ -1,9 +1,10 @@
-"""Lexical search over a single authorized workspace."""
+"""Lexical, semantic and hybrid search over a single authorized workspace."""
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+import embeddings
 from auth import DB
 from models import Input, Note
 from permissions import Space
@@ -13,6 +14,7 @@ router = APIRouter(prefix="/api/workspaces")
 
 class SearchInput(Input):
     q: str = Field(min_length=1, max_length=256)
+    mode: Literal["keyword", "semantic", "hybrid"] = "keyword"
     kind: Literal["all", "note", "bookmark", "document"] = "all"
     tag: str | None = Field(default=None, max_length=32)
     sort: Literal["relevance", "date", "alpha"] = "relevance"
@@ -34,11 +36,13 @@ class SearchInput(Input):
 class Hit(Note):
     score: float
     excerpt: str
+    matched_by: Literal["keyword", "semantic", "both"] = "keyword"
 
 
 class Results(BaseModel):
     hits: list[Hit]
     has_more: bool
+    indexing: int = 0
 
 
 # Only fixed SQL fragments are interpolated. All user text is bound separately.
@@ -55,6 +59,12 @@ KIND = {
 }
 
 
+LEXICAL_SCORE = """ts_rank_cd(ARRAY[0.05, 0.15, 0.55, 1.0]::real[],
+                        library_vector(title, tags, body, source_url), q, 32)"""
+LEXICAL_MATCH = """numnode(q) > 0 AND querytree(q) <> 'T'
+              AND library_vector(title, tags, body, source_url) @@ q"""
+
+
 def statement(space, data):
     order = ORDER[data.sort]
     kind = KIND[data.kind]
@@ -64,12 +74,10 @@ def statement(space, data):
     query = f"""
         WITH terms AS (SELECT websearch_to_tsquery('english', %s) AS q),
         page AS MATERIALIZED (
-            SELECT n.*, ts_rank_cd(ARRAY[0.05, 0.15, 0.55, 1.0]::real[],
-                        library_vector(title, tags, body, source_url), q, 32) AS score
+            SELECT n.*, {LEXICAL_SCORE} AS score
             FROM library_items n CROSS JOIN terms
             WHERE workspace_id = %s AND {kind} {tag}
-              AND numnode(q) > 0 AND querytree(q) <> 'T'
-              AND library_vector(title, tags, body, source_url) @@ q
+              AND {LEXICAL_MATCH}
             ORDER BY {order}
             LIMIT %s OFFSET %s
         )
@@ -84,7 +92,84 @@ def statement(space, data):
     return query, [*params, data.limit + 1, data.offset]
 
 
-@router.post("/{workspace_id}/search")
+# Scores across these two systems have different scales. Use ranks for fusion.
+MIN_COSINE = 0.28
+RRF_K = 60
+
+
+def has_pgvector(db):
+    return db.execute("""SELECT EXISTS (
+        SELECT FROM pg_extension e JOIN pg_namespace ns ON e.extnamespace=ns.oid
+        WHERE e.extname='vector' AND ns.nspname='public'
+    ) AS enabled""").fetchone()["enabled"]
+
+
+def ranked_statement(space, data, vector, native):
+    # Both operands are normalized on encoding. Portable PostgreSQL computes
+    # the dot product directly. pgvector evaluates cosine distance in native code.
+    similarity = (
+        "1 - (p.embedding::public.vector OPERATOR(public.<=>) terms.v::public.vector)"
+        if native else
+        "(SELECT sum(a::double precision*b) FROM unnest(p.embedding,terms.v) AS elem(a,b))"
+    )
+    tag = "AND %s = ANY(tags)" if data.tag else ""
+    order = ORDER[data.sort]
+    hybrid = data.mode == "hybrid"
+    score = (f"coalesce(1.0/({RRF_K}+w.rank),0) + coalesce(1.0/({RRF_K}+s.rank),0)"
+             if hybrid else "s.similarity")
+    query = f"""
+        WITH terms AS (SELECT websearch_to_tsquery('english', %s) AS q, %s::real[] AS v),
+        eligible AS NOT MATERIALIZED (
+            SELECT * FROM library_items WHERE workspace_id=%s AND {KIND[data.kind]} {tag}
+        ), distances AS MATERIALIZED (
+            SELECT n.id, p.position, {similarity} AS similarity
+            FROM eligible n JOIN passages p ON p.note_id=n.id CROSS JOIN terms
+        ), best AS (
+            SELECT DISTINCT ON (id) id, position, similarity FROM distances
+            WHERE similarity >= %s ORDER BY id, similarity DESC, position
+        ), semantic AS (
+            SELECT *, row_number() OVER (ORDER BY similarity DESC,id DESC) AS rank FROM best
+        ), words AS (
+            SELECT id, row_number() OVER (
+                ORDER BY {LEXICAL_SCORE} DESC, updated_at DESC, id DESC
+            ) AS rank
+            FROM eligible CROSS JOIN terms WHERE %s AND {LEXICAL_MATCH}
+        ), combined AS (
+            SELECT coalesce(s.id,w.id) AS id, s.position, {score} AS score,
+                   CASE WHEN w.id IS NULL THEN 'semantic'
+                        WHEN s.id IS NULL THEN 'keyword' ELSE 'both' END AS matched_by
+            FROM semantic s FULL JOIN words w ON w.id=s.id
+        ), page AS MATERIALIZED (
+            SELECT n.*, c.score, c.matched_by, c.position FROM combined c
+            JOIN eligible n USING (id) ORDER BY {order} LIMIT %s OFFSET %s
+        )
+        SELECT page.id, page.workspace_id, page.title, page.body, page.tags,
+               page.source_url, page.filename, page.updated_at, page.score, page.matched_by,
+               CASE WHEN page.position IS NOT NULL THEN p.content
+                        ELSE ts_headline('english',body,q,
+                        'StartSel="", StopSel="", MaxFragments=1, MinWords=8, MaxWords=26')
+                        END AS excerpt
+        FROM page LEFT JOIN passages p ON p.note_id=page.id AND p.position=page.position
+        CROSS JOIN terms ORDER BY {order}
+    """
+    params = [data.q, vector, space]
+    if data.tag:
+        params.append(data.tag)
+    return query, [*params, MIN_COSINE, hybrid, data.limit + 1, data.offset]
+
+
+@router.post("/{workspace_id}/search", response_model_exclude_unset=True)
 def search(data: SearchInput, space: Space, db: DB) -> Results:
-    rows = db.execute(*statement(space, data)).fetchall()
-    return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit)
+    if data.mode == "keyword":
+        rows = db.execute(*statement(space, data)).fetchall()
+        return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit)
+
+    try:
+        vector = embeddings.encoder().query(data.q)
+    except embeddings.ModelUnavailable as exc:
+        raise HTTPException(503, "Local model unavailable. Use Keyword or run python model_files.py.") from exc
+    pending = db.execute("""SELECT count(*) AS n FROM embedding_queue e
+                            JOIN notes n ON e.note_id=n.id WHERE n.workspace_id=%s""",
+                         (space,)).fetchone()["n"]
+    rows = db.execute(*ranked_statement(space, data, vector, has_pgvector(db))).fetchall()
+    return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit, indexing=pending)

@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import auth
 import documents
+import embeddings
 import links
 import worker
 import notes
@@ -48,15 +49,17 @@ def create_app(url=None, *, run_worker=False):
             yield
             return
         stop = Event()
-        thread = Thread(target=worker.work, args=(app.state.url, stop), daemon=True)
-        thread.start()
+        threads = [Thread(target=task, args=(app.state.url, stop), daemon=True)
+                   for task in (worker.work, embeddings.work)]
+        for thread in threads:
+            thread.start()
         try:
             yield
         finally:
             stop.set()
-            await asyncio.to_thread(thread.join, 30)
+            await asyncio.gather(*(asyncio.to_thread(thread.join, 30) for thread in threads))
 
-    app = FastAPI(title="Cortex", version="0.7.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.8.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
@@ -85,7 +88,7 @@ def create_app(url=None, *, run_worker=False):
         location = exc.errors()[0]["loc"]
         field = location[1] if len(location) > 1 else "request"
         if field not in {"username", "password", "source_url", "title", "tags", "name", "body",
-                         "role", "q", "tag", "kind", "sort", "limit", "offset"}:
+                         "role", "mode", "q", "tag", "kind", "sort", "limit", "offset"}:
             field = "request"
         return JSONResponse({"detail": f"Check the {field} field."}, status_code=422)
 
