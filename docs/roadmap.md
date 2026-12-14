@@ -6,7 +6,7 @@ Each milestone ends with a demonstration, a test of what can go wrong and a shor
 | --- | --- | --- |
 | 1 · Local notes | Python note rules, then a single-process FastAPI API for create, read, list, update and delete | Demonstrate the API locally. Test validation, missing IDs and deletion. Explain what a restart loses. Run tests in GitHub Actions. |
 | 2 · Durable private workspaces | PostgreSQL in Docker, migrations, authentication, workspace ownership and tags | Restart without losing data. Prove that a second user cannot list, read or change another user's notes. |
-| 3 · First browser demo | Next.js with React and TypeScript | Run the README demo. Show empty, loading and error states. A failed save must leave the draft recoverable. |
+| 3 · Next.js browser library | Next.js with React and TypeScript | Run the README demo. Show empty, loading and error states. A failed save must leave the draft recoverable. |
 | 4 · Search without AI | PostgreSQL full-text search, filtering and ranking | Compare ranked results against a small set of queries with expected matches. Check workspace isolation and record baseline latency. |
 | 5 · Documents and history | Document ingestion, version history and a worker for slow processing. Evaluate Redis for the queue. | Retry an interrupted job without duplicating content. Restore an older version and verify the search index. |
 | 6 · Links and capture | Note links, backlinks, a knowledge graph and browser extension | Capture a source URL with minimal permissions. Test duplicate captures, broken links and private graph edges. |
@@ -41,6 +41,12 @@ One account owns each workspace. The API checks ownership, then scopes every ite
 
 An item can include a source URL. Storing links without fetching them gives the library a capture workflow before workers or the extension exist. PostgreSQL text arrays fit small tag sets with no metadata. Revisit separate tag records if we need aliases, workspace-wide renaming or permissions. The editor shows at most four related items from the current workspace by shared tag. The header diagram is decorative. Explicit links, graph navigation and ranked retrieval are still future work.
 
+### Decision 005 · Serve the Next.js export alongside the API
+
+The React frontend gets all private data from FastAPI after the page loads. A separate Next.js server would add a process and require a proxy or cross-origin session configuration. A static export keeps one browser origin and works with the existing session cookie. FastAPI calculates the allowed inline script hashes from the export when it starts. Rebuild the frontend and restart FastAPI together. Revisit this choice if new features require server-side rendering.
+
+A failed save leaves the editor state in memory. Writing drafts to local storage would also keep private text after sign-out on shared computers. Review explicit offline storage and draft recovery before introducing persistent drafts.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -50,3 +56,4 @@ An item can include a source URL. Storing links without fetching them gives the 
 | 2026-12-14 | Milestone 1 in progress | Ran two starter tests on Python 3.16.0a2. Unknown-ID lookup passed. The create/read test reached the intentional `NotImplementedError`. This was the starting point for the [local demo](../README.md#try-the-demo). |
 | 2026-12-14 | Local build verified, milestone 1 open | Store and FastAPI tests passed locally with Python 3.13.18. Verified saving, editing, refreshing, blank-title handling and filtering in the browser. The GitHub Actions workflow has no remote run yet. The student walkthrough is deferred until after building. |
 | 2026-12-14 | [Milestone 2](02-workspaces.md) local demo verified, review open | All 15 tests passed with portable PostgreSQL 17, including second-account isolation and session revocation. Verified related items, switching workspaces, and a saved edit and session after restarting the web process. Docker Compose and remote CI have not run here. Student walkthrough deferred. |
+| 2026-12-14 | [Milestone 3](03-frontend.md) local demo verified, review open | Next.js production export, TypeScript checks, five frontend tests and fifteen API and validation tests passed locally. Verified the sample library, tag connections, mobile layout, empty workspace and correction of a rejected save in the browser. Remote CI and student walkthrough remain pending. |

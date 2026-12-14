@@ -20,6 +20,20 @@ jobs:
       DATABASE_URL: postgresql://postgres:ci_only@127.0.0.1:5432/cortex
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Check and export the library
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm ci --ignore-scripts
+          npm run check
+          npm test
+          npm run build
       - uses: astral-sh/setup-uv@v6
         with:
           version: "0.13.8"

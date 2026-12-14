@@ -1,3 +1,4 @@
+import re
 import secrets
 import unittest
 
@@ -6,7 +7,7 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from api import create_app
+from api import EXPORT, create_app
 from database import database_url, connect
 
 SPACES = "/api/workspaces"
@@ -142,9 +143,18 @@ class LibraryTests(unittest.TestCase):
                                      headers={"Origin": "http://localhost:9999"}).status_code, 403)
         self.assertEqual(self.a.get(SPACES).headers["Cache-Control"], "no-store")
         page = self.a.get("/")
-        for asset in ("/static/editor.js", "/static/style.css"):
-            self.assertIn(asset, page.text)
-            self.assertEqual(self.a.get(asset).status_code, 200)
+        self.assertEqual(page.status_code, 200)
+        policy = page.headers["content-security-policy"]
+        self.assertNotIn("unsafe-inline", policy)
+        if (EXPORT / "index.html").exists():
+            self.assertIn("sha256-", policy)
+            assets = set(re.findall(r'(?:src|href)="(/_next/[^"]+)"', page.text))
+            self.assertTrue(any(path.endswith(".js") for path in assets))
+            self.assertTrue(any(path.endswith(".css") for path in assets))
+        else:
+            assets = {"/static/editor.js", "/static/style.css"}
+        for asset in assets:
+            self.assertEqual(self.a.get(asset).status_code, 200, asset)
 
     def test_demo_is_separate(self):
         guest = self.client()

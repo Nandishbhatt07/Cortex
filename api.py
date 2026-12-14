@@ -1,9 +1,12 @@
+import base64
+import hashlib
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -12,6 +15,21 @@ import notes
 from database import database_url, migrate
 
 WEB = Path(__file__).with_name("web")
+EXPORT = WEB.parent / "frontend" / "out"
+
+
+def browser_page():
+    """Allow exactly the bootstrap scripts in the local static build."""
+    path = EXPORT / "index.html"
+    html = (path if path.exists() else WEB / "index.html").read_text(encoding="utf-8")
+    scripts = re.findall(r"<script[^>]*>(.*?)</script>", html, re.DOTALL)
+    hashes = [
+        "'sha256-" + base64.b64encode(hashlib.sha256(code.encode()).digest()).decode() + "'"
+        for code in scripts if code
+    ]
+    policy = ("default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
+              "script-src 'self' " + " ".join(hashes))
+    return html, policy.strip()
 
 
 def create_app(url=None):
@@ -21,7 +39,10 @@ def create_app(url=None):
         migrate(app.state.url)
         yield
 
-    app = FastAPI(title="Cortex", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.3.0", lifespan=lifespan)
+    html, policy = browser_page()
+    if (EXPORT / "_next").is_dir():
+        app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.middleware("http")
@@ -38,9 +59,7 @@ def create_app(url=None):
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
         if request.url.path == "/":
-            response.headers["Content-Security-Policy"] = (
-                "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
-            )
+            response.headers["Content-Security-Policy"] = policy
         return response
 
     @app.exception_handler(RequestValidationError)
@@ -54,7 +73,7 @@ def create_app(url=None):
 
     @app.get("/", include_in_schema=False)
     def home():
-        return FileResponse(WEB / "index.html")
+        return HTMLResponse(html)
 
     app.include_router(auth.router)
     app.include_router(notes.router)
