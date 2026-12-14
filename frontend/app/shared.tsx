@@ -51,7 +51,7 @@ export function Modal({
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
-    dialog.querySelector("input")?.focus();
+    dialog.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea")?.focus();
     return () => dialog.close();
   }, []);
   return (

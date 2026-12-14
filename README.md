@@ -1,6 +1,6 @@
 # Cortex
 
-Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs using keyword, semantic or hybrid retrieval. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
+Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs using keyword, semantic or hybrid retrieval. Use **Ask Cortex** to ask a question and open the version of a source that supports the answer. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
 
 **Local development only.** Run on loopback with synthetic data. Accounts control HTTP access. Anyone with access to the database or the local credentials can read the underlying notes. There is no account recovery, login throttling, or production deployment yet.
 
@@ -10,10 +10,10 @@ Run these commands from the repository root with [uv](https://docs.astral.sh/uv/
 
 ```powershell
 uv sync --locked
-uv run --locked python model_files.py
+uv run --locked python model_files.py --answers
 ```
 
-The second command downloads and verifies the pinned MiniLM tokenizer and CPU model in `.local/minilm` (about 24 MB combined). Run it once for semantic and hybrid search. Query and document inference then run locally. With the model absent, keyword search stays available and three model-dependent tests skip.
+The second command downloads and verifies MiniLM for retrieval (about 24 MB) and FLAN-T5 for answers (about 277 MB) under `.local/`. Both run locally on the CPU. Omit `--answers` to install only the retrieval model. Keyword search works without either download. Tests that require missing models will skip.
 
 ### Option A · Docker Compose
 
@@ -59,7 +59,8 @@ Open [Cortex](http://127.0.0.1:8030/) or the [interactive API](http://127.0.0.1:
 5. Choose **Import** to add a trusted text-based PDF, UTF-8 text file or Markdown file up to 5 MiB. Search for a phrase from the document. Open the item and choose **Upload new version**, then use **Version history** to restore the original. [Try the two-file demo](docs/05-documents.md).
 6. Try the [browser extension and bookmark review](docs/06-links-and-capture.md#save-a-page-from-chrome-or-edge). Repeat a capture to see how Cortex handles duplicate URLs.
 7. On a registered local account, use **Sharing & invitations** in the sidebar to invite another local username. See the [two-account walkthrough and permission matrix](docs/07-collaboration.md).
-8. Restart the web app and reload the page. Verify that your saved item is still there.
+8. In **Research lab**, choose **Ask Cortex** and try *Which search methods should I compare in a maze?* Open the **Graph traversal** citation and check the highlighted passage. Then ask *Who invented graph traversal?* The sample library has no evidence for that question.
+9. Restart the web app and reload the page. Verify that your saved item is still there.
 
 Demo sessions are temporary. Signing out ends access to that sample library. Demo accounts older than a day are removed on a subsequent sign-in or session creation. To keep a library, sign out and choose **Create a local account**. Use 3–32 letters, numbers or underscores for the username and 12–128 characters for the password. Registered accounts retain their workspaces after sign-out. Sessions expire after 24 hours.
 
@@ -80,6 +81,7 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 ## Project guide
 
 - [Roadmap and engineering decisions](docs/roadmap.md)
+- [Ask Cortex, citations and limitations](docs/09-grounded-answers.md)
 - [Semantic search, hybrid ranking and held-out evaluation](docs/08-hybrid-search.md)
 - [Workspace collaboration and access control](docs/07-collaboration.md)
 - [Knowledge graph, backlinks and browser capture](docs/06-links-and-capture.md)
@@ -89,4 +91,4 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 - [Private workspaces and review questions](docs/02-workspaces.md)
 - [Original note exercise](docs/01-notes.md)
 
-The browser still loads the active workspace for browsing. Keyword search uses the PostgreSQL full-text index, and semantic retrieval scores eligible passages. Run `uv run --locked python benchmark_search.py` for the original lexical baseline or `uv run --locked python benchmark_hybrid.py` to compare all three modes. The document and embedding workers start with FastAPI and use PostgreSQL for their queues. Grounded answers are the next roadmap item.
+The browser still loads the active workspace for browsing. Keyword search uses the PostgreSQL full-text index, and semantic retrieval scores eligible passages. Run `uv run --locked python benchmark_search.py` for the original lexical baseline or `uv run --locked python benchmark_hybrid.py` to compare all three modes. The document and embedding workers start with FastAPI and use PostgreSQL for their queues. The next milestone covers production deployment, operational monitoring and recovery.

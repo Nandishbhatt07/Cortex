@@ -18,6 +18,7 @@ import {
   Network,
   Plus,
   Search,
+  Sparkles,
   Users,
   X,
 } from "lucide-react";
@@ -35,6 +36,7 @@ import {
   workspaceLabel,
 } from "./library";
 import { useSearch, SearchTools, Pagination, Mode, Hit } from "./search";
+import { Ask } from "./ask";
 import { ImportDialog } from "./documents";
 import { Sharing } from "./sharing";
 import { Connections, useLinks } from "./graph";
@@ -191,6 +193,7 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
       <main>
         {error && <p role="alert">{error}</p>}
         <LibraryView
+          demo={user.demo}
           sidebar={sidebar}
           key={space.id + "-" + space.role}
           space={space}
@@ -259,16 +262,19 @@ function CreateWorkspace({ close, done }: { close: () => void; done: (w: Workspa
 }
 
 function LibraryView({
+  demo,
   space,
   sidebar,
   showMenu,
   hideMenu,
 }: {
+  demo: boolean;
   space: Workspace;
   sidebar: HTMLDivElement | null;
   showMenu: () => void;
   hideMenu: () => void;
 }) {
+  const [asking, setAsking] = useState(false);
   const readOnly = space.role === "viewer";
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
@@ -437,6 +443,17 @@ function LibraryView({
           />
           <kbd>Ctrl K</kbd>
         </label>
+        <button
+          className="askButton"
+          title="Ask Cortex"
+          aria-label="Ask Cortex"
+          onClick={() => setAsking(true)}
+        >
+          <Sparkles />
+          <span>
+            Ask<span> Cortex</span>
+          </span>
+        </button>
         {readOnly ? (
           <span className="viewerLabel">View only</span>
         ) : (
@@ -465,6 +482,13 @@ function LibraryView({
           </>
         )}
       </header>
+      {asking && (
+        <Ask
+          space={space}
+          demo={demo && space.name === "Research lab"}
+          close={() => setAsking(false)}
+        />
+      )}
       {(notice || background) && (
         <div className="notice" role="status">
           {background ? "Processing document…" : notice}
