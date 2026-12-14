@@ -1,10 +1,10 @@
 {
   "name": "cortex-library",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "scripts": {
     "build": "next build --webpack",
-    "test": "tsx --test tests/*.test.tsx",
+    "test": "tsx --test tests/*.test.tsx && node --test tests/*.test.mjs",
     "check": "tsc --noEmit"
   },
   "dependencies": {

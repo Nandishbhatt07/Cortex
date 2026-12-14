@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Save to Cortex",
+  "description": "Review the current page title and URL in your local Cortex library.",
+  "version": "0.6.0",
+  "permissions": ["activeTab"],
+  "action": {
+    "default_title": "Save to Cortex",
+    "default_popup": "popup.html"
+  }
+}

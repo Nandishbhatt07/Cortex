@@ -27,13 +27,13 @@ import {
   filterItems,
   Item,
   message,
-  relatedTo,
   tagsOf,
   View,
   Workspace,
 } from "./library";
 import { useSearch, SearchTools, Pagination } from "./search";
 import { ImportDialog } from "./documents";
+import { Connections, useLinks } from "./graph";
 import { Editor } from "./editor";
 import { Brand, Loading, Modal, TopicArt } from "./shared";
 
@@ -211,6 +211,7 @@ function LibraryView({
   const refreshSearch = results.retry;
   const [compact, setCompact] = useState(false);
   const [editor, setEditor] = useState<Item | null | undefined>();
+  const graph = useLinks(space.id, view === "Connections" || !!editor);
   const [target, setTarget] = useState<Item | null | undefined>();
   const [background, setBackground] = useState<number>();
   const [notice, setNotice] = useState("");
@@ -415,7 +416,7 @@ function LibraryView({
                 <h1>{view === "Library" ? "Knowledge library" : view}</h1>
                 <p>
                   {view === "Connections"
-                    ? "Explore items that share tags."
+                    ? "Follow links and discover related items."
                     : [
                         plural(items.length - links - documents, "note"),
                         plural(documents, "document"),
@@ -432,7 +433,7 @@ function LibraryView({
               {term
                 ? "Search results"
                 : view === "Connections"
-                  ? "Shared tags"
+                  ? "Knowledge graph"
                   : view === "Library"
                     ? "All items"
                     : view}
@@ -512,7 +513,13 @@ function LibraryView({
               )}
             </div>
           ) : view === "Connections" ? (
-            <Connections rows={filtered} all={items} edit={setEditor} />
+            <Connections
+              links={graph}
+              clear={() => select("Connections", "", true)}
+              rows={filtered}
+              all={items}
+              edit={setEditor}
+            />
           ) : (
             <div className={compact ? "cards compact" : "cards"}>
               {filtered.map((item) => (
@@ -554,6 +561,7 @@ function LibraryView({
       {editor !== undefined && (
         <Editor
           key={editor?.id ?? "new"}
+          links={graph}
           item={editor}
           items={items}
           space={space.id}
@@ -634,50 +642,5 @@ function Card({
         )}
       </div>
     </article>
-  );
-}
-
-function Connections({
-  rows,
-  all,
-  edit,
-}: {
-  rows: Item[];
-  all: Item[];
-  edit: (item: Item) => void;
-}) {
-  const [id, setId] = useState(rows[0].id);
-  const focus = rows.find((item) => item.id === id) ?? rows[0];
-  const related = relatedTo(focus, all);
-  return (
-    <section className="connections">
-      <label>
-        Start from
-        <select value={focus.id} onChange={(e) => setId(Number(e.target.value))}>
-          {rows.map((item) => (
-            <option value={item.id} key={item.id}>
-              {item.title}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button className="focus" onClick={() => edit(focus)}>
-        <Network />
-        {focus.title}
-        <ArrowUpRight />
-      </button>
-      {related.length ? (
-        related.map(({ item, shared }) => (
-          <div className="edge" key={item.id}>
-            <button onClick={() => edit(item)}>
-              {item.title}
-              <small>{shared.map((t) => "#" + t).join("  ")}</small>
-            </button>
-          </div>
-        ))
-      ) : (
-        <p>No shared tags yet. Add the same tag to another item in this workspace.</p>
-      )}
-    </section>
   );
 }

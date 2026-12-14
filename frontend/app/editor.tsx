@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, Link2, Trash2, History, Download, FileUp } from "lucide-react";
 import { api, collection, Item, message, relatedTo } from "./library";
 import { VersionHistory } from "./documents";
+import { ItemLinks, Links } from "./graph";
 import { Modal } from "./shared";
 
 type Props = {
+  links?: Links;
   space: number;
   items: Item[];
   item: Item | null;
@@ -17,6 +19,7 @@ type Props = {
 };
 
 export function Editor({
+  links,
   space,
   items,
   item,
@@ -70,7 +73,10 @@ export function Editor({
       .map((t) => t.trim())
       .filter(Boolean);
     if (remove) {
-      if (!item || !confirm("Permanently delete this item, its history and any attached files?"))
+      if (
+        !item ||
+        !confirm("Permanently delete this item, its links, history and any attached files?")
+      )
         return;
     } else {
       if (!draft.title.trim()) return setError("Enter a title.");
@@ -203,6 +209,14 @@ export function Editor({
               <History />
               Version history
             </button>
+          )}
+          {item && links && (
+            <ItemLinks
+              links={links}
+              focus={item}
+              items={items}
+              follow={(other) => discard() && follow(other)}
+            />
           )}
           {related.length > 0 && (
             <section className="related">

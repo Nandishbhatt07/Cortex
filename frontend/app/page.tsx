@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { ArrowRight, RotateCw } from "lucide-react";
 import { Account, Workspace, RequestError, api, message } from "./library";
 import { Brand, Loading, TopicArt } from "./shared";
+import { CaptureReview, Draft, readCapture } from "./capture";
 import { Dashboard } from "./dashboard";
 
 type Session = { user: Account; spaces: Workspace[] };
 
 export default function Home() {
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -28,6 +30,14 @@ export default function Home() {
     }
   }
   useEffect(() => {
+    if (window.location.hash.startsWith("#capture?")) {
+      setDraft(readCapture(window.location.hash));
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    }
     void open();
   }, []);
 
@@ -43,13 +53,29 @@ export default function Home() {
         </button>
       </div>
     );
-  if (!session) return <Welcome onReady={open} />;
+  if (!session) return <Welcome onReady={open} capturing={!!draft} />;
+  if (draft)
+    return (
+      <CaptureReview
+        draft={draft}
+        user={session.user}
+        spaces={session.spaces}
+        done={(id) => {
+          if (id)
+            setSession({
+              ...session,
+              spaces: [...session.spaces].sort((a, b) => Number(b.id === id) - Number(a.id === id)),
+            });
+          setDraft(null);
+        }}
+      />
+    );
   return (
     <Dashboard user={session.user} initialSpaces={session.spaces} onExit={() => setSession(null)} />
   );
 }
 
-function Welcome({ onReady }: { onReady: () => void }) {
+function Welcome({ onReady, capturing }: { onReady: () => void; capturing: boolean }) {
   const [register, setRegister] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -87,6 +113,7 @@ function Welcome({ onReady }: { onReady: () => void }) {
           void signIn(e.currentTarget);
         }}
       >
+        {capturing && <p>Sign in to review your bookmark.</p>}
         <h2>{register ? "Create your account" : "Welcome back"}</h2>
         <p>
           {register

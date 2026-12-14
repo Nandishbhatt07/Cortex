@@ -59,6 +59,14 @@ The local worker claims a job in a short transaction, then parses the document i
 
 A trigger preserves the outgoing item and a reference to the uploaded bytes on every update. Restoring a version updates the live row and the file reference together, so the existing full-text index tracks the current version. Database storage keeps local backups simple but grows with file size and edit frequency. Revisit object storage and retention rules before scaling uploads.
 
+### Decision 008 · Store directed links in PostgreSQL
+
+Use a single row per directed link. Composite foreign keys enforce workspace membership on both ends. The reverse index supports backlink lookup, and deleting either endpoint removes the edge. IDs survive renames and content restores. Storing references in free text would require resolving duplicate titles and repairing links on rename. The first graph shows the selected item and its immediate neighbors. Measure graph size before adding a specialized graph store or recursive traversal.
+
+### Decision 009 · Review captures in the signed-in app
+
+The extension requests temporary access to the active tab. It passes the page title and URL to Cortex in a fragment. The app clears the fragment, then lets the user choose a workspace and review the details before saving. Direct API submission from the popup would require handling cross-origin authentication. The review flow costs an extra click and is tied to the local app address. Never use it with sensitive URLs. During capture, the API checks the workspace for an existing normalized URL under a row lock to protect against simultaneous retries.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -71,3 +79,4 @@ A trigger preserves the outgoing item and a reference to the uploaded bytes on e
 | 2026-12-14 | [Milestone 3](03-frontend.md) local demo verified, review open | Next.js production export, TypeScript checks, five frontend tests and fifteen API and validation tests passed locally. Verified the sample library, tag connections, mobile layout, empty workspace and correction of a rejected save in the browser. Remote CI and student walkthrough remain pending. |
 | 2026-12-14 | [Milestone 4](04-search.md) local demo verified, review open | 20 backend and 7 frontend tests passed. Verified phrase search, combined filters and exclusions in the browser. On 5,010 synthetic items, 11/12 intended matches were in the top five. Local API p95 was 227.86 ms. Student walkthrough and remote CI remain pending. |
 | 2026-12-14 | [Milestone 5](05-documents.md) local demo verified, review open | 25 backend and 11 frontend tests passed, including lease recovery, duplicate uploads, access isolation and an active search during processing. Verified PDF import, text replacement, preview and restore in the browser. Only the restored keyword matched after restore. Student walkthrough and remote CI remain pending. |
+| 2026-12-15 | [Milestone 6](06-links-and-capture.md) local graph and capture review verified, review open | 28 backend, 15 frontend and 2 simulated popup tests passed. Verified links between notes, a PDF and bookmarks, backlink navigation, desktop and narrow layouts and duplicate capture in the demo. Real toolbar installation, student walkthrough and remote CI remain pending. |

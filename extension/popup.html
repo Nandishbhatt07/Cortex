@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Save to Cortex</title>
+  <style>
+    body {
+      width: 280px;
+      margin: 18px;
+      color: #222339;
+      font: 14px/1.5 system-ui;
+    }
+    h1 {
+      font-size: 18px;
+      letter-spacing: -0.6px;
+    }
+    p {
+      overflow-wrap: anywhere;
+      color: #605977;
+    }
+    button {
+      width: 100%;
+      padding: 11px;
+      background: #6545d5;
+      border: 0;
+      border-radius: 9px;
+      color: white;
+      font: 600 14px system-ui;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+  </style>
+  <h1>Save to Cortex</h1>
+  <strong id="title"></strong>
+  <p id="preview" role="status">Reading the current tab…</p>
+  <button disabled>Review in Cortex ↗</button>
+  <script type="module" src="popup.mjs"></script>
+</html>
