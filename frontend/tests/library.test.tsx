@@ -23,11 +23,11 @@ afterEach(() => {
   global.fetch = original;
 });
 
-test("search combines type, tag, body and source filters without mutating the library", () => {
+test("browsing combines type and tag filters without mutating the library", () => {
   const items = [row, link, extra];
-  assert.deepEqual(filterItems(items, "Bookmarks", "graphs", "X.ORG"), [link]);
-  assert.deepEqual(filterItems(items, "Notes", "graphs", "traversal"), [row]);
-  assert.deepEqual(filterItems(items, "Library", "graphs", "papers"), []);
+  assert.deepEqual(filterItems(items, "Bookmarks", "graphs"), [link]);
+  assert.deepEqual(filterItems(items, "Notes", "graphs"), [row]);
+  assert.deepEqual(filterItems(items, "Library", "absent"), []);
   assert.deepEqual(tagsOf(items), [
     ["research", 3],
     ["graphs", 2],
@@ -125,4 +125,79 @@ test("load errors offer a retry and the successful retry shows the collection", 
   await screen.findByRole("alert");
   fireEvent.click(screen.getByText("Retry"));
   assert.ok(await screen.findByText("Trees"));
+});
+
+test("ranked results use the server's order and combine type, tag, sort and page", async () => {
+  const calls: Record<string, unknown>[] = [];
+  global.fetch = async (path, init) => {
+    if (String(path).endsWith("/notes")) return Response.json([row, link]);
+    assert.equal(path, "/api/workspaces/1/search");
+    assert.equal(init?.method, "POST");
+    const data = JSON.parse(String(init?.body));
+    calls.push(data);
+    const hits = data.offset ? [row] : data.kind === "bookmark" ? [link] : [link, row];
+    return Response.json({
+      hits: hits.map((h) => ({ ...h, excerpt: "Found " + h.title })),
+      has_more: !data.offset,
+    });
+  };
+  render(dashboard);
+  await screen.findByText("Trees");
+  const field = screen.getByLabelText("Search library");
+  fireEvent.change(field, { target: { value: "tree" } });
+  await screen.findByText("Found NetworkX");
+  assert.equal(screen.getAllByRole("article")[0].querySelector("strong")?.textContent, "NetworkX");
+  fireEvent.click(screen.getByText("Next"));
+  await screen.findByText("Page 2");
+  assert.equal(calls.at(-1)?.offset, 12);
+  fireEvent.change(screen.getByLabelText("Item type"), { target: { value: "Bookmarks" } });
+  fireEvent.change(screen.getByLabelText("Filter by tag"), { target: { value: "graphs" } });
+  fireEvent.change(screen.getByLabelText("Sort items"), { target: { value: "date" } });
+  await screen.findByText("Found NetworkX");
+  assert.deepEqual(calls.at(-1), {
+    q: "tree",
+    kind: "bookmark",
+    tag: "graphs",
+    sort: "date",
+    limit: 12,
+    offset: 0,
+  });
+  fireEvent.click(screen.getByText("Clear search"));
+  assert.equal(screen.queryByText("Found NetworkX"), null);
+  assert.ok(screen.getByText("Trees"));
+});
+
+test("failed search can retry and old responses cannot replace new results", async () => {
+  let finish!: (result: Response) => void;
+  let started!: () => void;
+  const first = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  let failed = false;
+  global.fetch = async (path, init) => {
+    if (String(path).endsWith("/notes")) return Response.json([row, link]);
+    const { q } = JSON.parse(String(init?.body));
+    if (q === "first")
+      return new Promise((resolve) => {
+        finish = resolve;
+        started();
+      });
+    if (!failed) {
+      failed = true;
+      return Response.json({ detail: "Please retry" }, { status: 503 });
+    }
+    return Response.json({ hits: [], has_more: false });
+  };
+  render(dashboard);
+  await screen.findByText("Trees");
+  const field = screen.getByLabelText("Search library");
+  fireEvent.change(field, { target: { value: "first" } });
+  await first;
+  fireEvent.change(field, { target: { value: "second" } });
+  await screen.findByText("Please retry");
+  fireEvent.click(screen.getByText("Retry search"));
+  await screen.findByText("No matching items");
+  finish(Response.json({ hits: [link], has_more: false }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(screen.getByText("No matching items"));
 });

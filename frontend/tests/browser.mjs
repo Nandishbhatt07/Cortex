@@ -17,3 +17,4 @@ window.HTMLDialogElement.prototype.showModal = function () {
 window.HTMLDialogElement.prototype.close = function () {
   this.open = false;
 };
+window.scrollTo = () => {};

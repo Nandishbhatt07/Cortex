@@ -47,6 +47,12 @@ The React frontend gets all private data from FastAPI after the page loads. A se
 
 A failed save leaves the editor state in memory. Writing drafts to local storage would also keep private text after sign-out on shared computers. Review explicit offline storage and draft recovery before introducing persistent drafts.
 
+### Decision 006 · Rank lexical matches in PostgreSQL
+
+The original in-browser substring filter returned items by recency and required a literal match. Use an expression GIN index, English web search syntax and weighted cover-density ranking for searches. The index covers existing rows and updates transactionally without adding a vector field to the note API. PostgreSQL can still spend time computing ranks for broad queries. Compare stored vectors or a separate search service if profiling justifies the extra storage or synchronization work.
+
+A labeled development query exposed a tie between an explicit tag and two incidental mentions. The [baseline](04-search.md) records the tuning and the remaining vocabulary miss. Keep a separate evaluation set for future semantic and hybrid retrieval.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -57,3 +63,4 @@ A failed save leaves the editor state in memory. Writing drafts to local storage
 | 2026-12-14 | Local build verified, milestone 1 open | Store and FastAPI tests passed locally with Python 3.13.18. Verified saving, editing, refreshing, blank-title handling and filtering in the browser. The GitHub Actions workflow has no remote run yet. The student walkthrough is deferred until after building. |
 | 2026-12-14 | [Milestone 2](02-workspaces.md) local demo verified, review open | All 15 tests passed with portable PostgreSQL 17, including second-account isolation and session revocation. Verified related items, switching workspaces, and a saved edit and session after restarting the web process. Docker Compose and remote CI have not run here. Student walkthrough deferred. |
 | 2026-12-14 | [Milestone 3](03-frontend.md) local demo verified, review open | Next.js production export, TypeScript checks, five frontend tests and fifteen API and validation tests passed locally. Verified the sample library, tag connections, mobile layout, empty workspace and correction of a rejected save in the browser. Remote CI and student walkthrough remain pending. |
+| 2026-12-14 | [Milestone 4](04-search.md) local demo verified, review open | 20 backend and 7 frontend tests passed. Verified phrase search, combined filters and exclusions in the browser. On 5,010 synthetic items, 11/12 intended matches were in the top five. Local API p95 was 227.86 ms. Student walkthrough and remote CI remain pending. |

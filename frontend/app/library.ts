@@ -4,17 +4,12 @@ export type Content = { title: string; body: string; source_url: string | null; 
 export type Item = Content & { id: number; workspace_id: number; updated_at: string };
 export type View = "Library" | "Notes" | "Bookmarks" | "Connections";
 
-export function filterItems(items: Item[], view: View, tag: string, query: string) {
-  const term = query.toLowerCase().trim();
+export function filterItems(items: Item[], view: View, tag: string) {
   return items.filter(
     (item) =>
       (view !== "Notes" || !item.source_url) &&
       (view !== "Bookmarks" || !!item.source_url) &&
-      (!tag || item.tags.includes(tag)) &&
-      (!term ||
-        [item.title, item.body, item.source_url, ...item.tags].some((text) =>
-          text?.toLowerCase().includes(term),
-        )),
+      (!tag || item.tags.includes(tag)),
   );
 }
 
@@ -45,7 +40,12 @@ export class RequestError extends Error {
   }
 }
 
-export async function api<T>(path: string, method = "GET", data?: unknown): Promise<T> {
+export async function api<T>(
+  path: string,
+  method = "GET",
+  data?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -54,7 +54,9 @@ export async function api<T>(path: string, method = "GET", data?: unknown): Prom
       credentials: "same-origin",
       headers: data ? { "Content-Type": "application/json" } : {},
       body: JSON.stringify(data),
-      signal: AbortSignal.timeout(15000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+        : AbortSignal.timeout(15000),
     });
   } catch {
     throw new RequestError("Cannot reach Cortex. Check the server and try again.", 0);

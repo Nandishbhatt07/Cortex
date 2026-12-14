@@ -30,6 +30,7 @@ import {
   View,
   Workspace,
 } from "./library";
+import { useSearch, SearchTools, Pagination } from "./search";
 import { Editor } from "./editor";
 import { Brand, Loading, Modal, TopicArt } from "./shared";
 
@@ -199,7 +200,10 @@ function LibraryView({
   const [view, setView] = useState<View>("Library");
   const [tag, setTag] = useState("");
   const [query, setQuery] = useState("");
-  const [alpha, setAlpha] = useState(false);
+  const [order, setOrder] = useState("date");
+  const [searchOrder, setSearchOrder] = useState("relevance");
+  const term = query.trim();
+  const results = useSearch(space.id, term, view, tag, searchOrder);
   const [compact, setCompact] = useState(false);
   const [editor, setEditor] = useState<Item | null | undefined>();
   const search = useRef<HTMLInputElement>(null);
@@ -240,13 +244,13 @@ function LibraryView({
 
   const tags = tagsOf(items);
   const links = items.filter((i) => i.source_url).length;
-  const filtered = filterItems(items, view, tag, query);
-  if (alpha) filtered.sort((a, b) => a.title.localeCompare(b.title));
-  const filteredView = tag || query;
-  function select(next: View, name = "") {
+  const filtered = term ? results.rows : filterItems(items, view, tag);
+  if (!term && order === "alpha") filtered.sort((a, b) => a.title.localeCompare(b.title));
+  const filteredView = tag || term;
+  function select(next: View, name = "", reset = false) {
     setView(next);
     setTag(name);
-    setQuery("");
+    if (reset) setQuery("");
     hideMenu();
   }
   return (
@@ -303,8 +307,12 @@ function LibraryView({
             aria-label="Search library"
             ref={search}
             placeholder="Search your library"
+            maxLength={256}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              if (!term) setSearchOrder("relevance");
+              setQuery(e.target.value);
+            }}
           />
           <kbd>Ctrl K</kbd>
         </label>
@@ -324,24 +332,34 @@ function LibraryView({
         </div>
       ) : (
         <section className="content">
-          <div className="hero">
-            <div>
-              <h1>{view === "Library" ? "Knowledge library" : view}</h1>
-              <p>
-                {view === "Connections"
-                  ? "Explore items that share tags."
-                  : [
-                      plural(items.length - links, "note"),
-                      plural(links, "bookmark"),
-                      plural(tags.length, "tag"),
-                    ].join("  ·  ")}
-              </p>
+          {term ? (
+            <SearchTools
+              view={view}
+              tag={tag}
+              tags={tags}
+              choose={select}
+              clear={() => select("Library", "", true)}
+            />
+          ) : (
+            <div className="hero">
+              <div>
+                <h1>{view === "Library" ? "Knowledge library" : view}</h1>
+                <p>
+                  {view === "Connections"
+                    ? "Explore items that share tags."
+                    : [
+                        plural(items.length - links, "note"),
+                        plural(links, "bookmark"),
+                        plural(tags.length, "tag"),
+                      ].join("  ·  ")}
+                </p>
+              </div>
+              <TopicArt tags={tags.map(([name]) => name)} select={(name) => select(view, name)} />
             </div>
-            <TopicArt tags={tags.map(([name]) => name)} select={(name) => select(view, name)} />
-          </div>
+          )}
           <div className="heading">
             <h2>
-              {query
+              {term
                 ? "Search results"
                 : view === "Connections"
                   ? "Shared tags"
@@ -349,19 +367,26 @@ function LibraryView({
                     ? "All items"
                     : view}
             </h2>
-            {tag && (
+            {!term && tag && (
               <button className="chip" onClick={() => setTag("")}>
                 #{tag}
                 <X />
               </button>
             )}
-            {filteredView && <small>{filtered.length}</small>}
+            {filteredView && !results.pending && !results.error && (
+              <small role="status">
+                {term && (results.hasMore || results.offset > 0) && filtered.length
+                  ? results.offset + 1 + "–" + (results.offset + filtered.length)
+                  : filtered.length}
+              </small>
+            )}
             <div className="actions">
               <select
-                value={alpha ? "alpha" : "date"}
+                value={term ? searchOrder : order}
                 aria-label="Sort items"
-                onChange={(e) => setAlpha(e.target.value === "alpha")}
+                onChange={(e) => (term ? setSearchOrder : setOrder)(e.target.value)}
               >
+                {term && <option value="relevance">Relevance</option>}
                 <option value="date">Recently updated</option>
                 <option value="alpha">Title A–Z</option>
               </select>
@@ -387,12 +412,21 @@ function LibraryView({
               )}
             </div>
           </div>
-          {filtered.length === 0 ? (
+          {results.pending ? (
+            <Loading label="Searching" />
+          ) : results.error ? (
+            <div className="empty">
+              <p role="alert">{results.error}</p>
+              <button className="outline" onClick={results.retry}>
+                Retry search
+              </button>
+            </div>
+          ) : filtered.length === 0 ? (
             <div className="empty">
               <Library />
               <h2>{filteredView ? "No matching items" : "Nothing here yet"}</h2>
               {filteredView ? (
-                <button className="text" onClick={() => select("Library")}>
+                <button className="text" onClick={() => select("Library", "", true)}>
                   Clear filters
                 </button>
               ) : (
@@ -407,10 +441,19 @@ function LibraryView({
           ) : (
             <div className={compact ? "cards compact" : "cards"}>
               {filtered.map((item) => (
-                <Card key={item.id} item={item} open={() => setEditor(item)} pick={setTag} />
+                <Card
+                  key={item.id}
+                  item={item}
+                  open={() => setEditor(item)}
+                  pick={setTag}
+                  excerpt={
+                    "excerpt" in item && typeof item.excerpt === "string" ? item.excerpt : undefined
+                  }
+                />
               ))}
             </div>
           )}
+          {term && !results.pending && !results.error && <Pagination result={results} />}
         </section>
       )}
       {editor !== undefined && (
@@ -427,7 +470,7 @@ function LibraryView({
             const rest = items.filter((i) => i.id !== editor?.id);
             setItems(saved ? [saved, ...rest] : rest);
             setEditor(undefined);
-            select("Library");
+            select("Library", "", true);
           }}
         />
       )}
@@ -435,7 +478,17 @@ function LibraryView({
   );
 }
 
-function Card({ item, open, pick }: { item: Item; open: () => void; pick: (tag: string) => void }) {
+function Card({
+  item,
+  open,
+  pick,
+  excerpt,
+}: {
+  item: Item;
+  excerpt?: string;
+  open: () => void;
+  pick: (tag: string) => void;
+}) {
   const link = item.source_url;
   return (
     <article>
@@ -451,7 +504,7 @@ function Card({ item, open, pick }: { item: Item; open: () => void; pick: (tag: 
           </time>
         </span>
         <strong>{item.title}</strong>
-        <span className="preview">{item.body || link || "Empty note"}</span>
+        <span className="preview">{excerpt || item.body || link || "Empty note"}</span>
       </button>
       <div className="chips">
         {item.tags.map((t) => (

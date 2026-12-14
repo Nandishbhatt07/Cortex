@@ -1,0 +1,133 @@
+import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Search, X } from "lucide-react";
+import { api, Item, message, View } from "./library";
+
+export type Hit = Item & { score: number; excerpt: string };
+type Page = { hits: Hit[]; has_more: boolean };
+type Result = { key: string; page?: Page; error?: string };
+
+const limit = 12;
+
+export function useSearch(space: number, q: string, view: View, tag: string, sort: string) {
+  const kind = view === "Notes" ? "note" : view === "Bookmarks" ? "bookmark" : "all";
+  const filters = JSON.stringify([space, q, kind, tag, sort]);
+  const [cursor, setCursor] = useState({ filters, offset: 0 });
+  const offset = cursor.filters === filters ? cursor.offset : 0;
+  const [attempt, retry] = useState(0);
+  const [result, setResult] = useState<Result>();
+  const key = JSON.stringify([filters, offset, attempt]);
+
+  useEffect(() => {
+    if (cursor.filters !== filters) setCursor({ filters, offset: 0 });
+  }, [filters, cursor.filters]);
+
+  useEffect(() => {
+    if (!q) {
+      setResult(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const page = await api<Page>(
+          "/api/workspaces/" + space + "/search",
+          "POST",
+          { q, kind, tag: tag || null, sort, limit, offset },
+          controller.signal,
+        );
+        if (!controller.signal.aborted) setResult({ key, page });
+      } catch (err) {
+        if (!controller.signal.aborted) setResult({ key, error: message(err) });
+      }
+    }, 240);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [space, q, kind, tag, sort, offset, key]);
+
+  const current = result?.key === key ? result : undefined;
+  return {
+    rows: current?.page?.hits ?? [],
+    pending: Boolean(q && !current),
+    error: current?.error,
+    retry: () => retry((n) => n + 1),
+    hasMore: current?.page?.has_more ?? false,
+    offset,
+    move: (direction: number) =>
+      setCursor({ filters, offset: Math.max(0, offset + direction * limit) }),
+  };
+}
+
+export function SearchTools({
+  view,
+  tag,
+  tags,
+  choose,
+  clear,
+}: {
+  view: View;
+  tag: string;
+  tags: [string, number][];
+  choose: (next: View, name: string) => void;
+  clear: () => void;
+}) {
+  return (
+    <div className="searchTools">
+      <div className="searchFilters">
+        <select
+          aria-label="Item type"
+          value={view}
+          onChange={(e) => choose(e.target.value as View, tag)}
+        >
+          <option value="Library">All items</option>
+          <option>Notes</option>
+          <option>Bookmarks</option>
+          <option>Connections</option>
+        </select>
+        <select
+          aria-label="Filter by tag"
+          value={tag}
+          onChange={(e) => choose(view, e.target.value)}
+        >
+          <option value="">All tags</option>
+          {tags.map(([name]) => (
+            <option key={name} value={name}>
+              #{name}
+            </option>
+          ))}
+        </select>
+        <button className="text" onClick={clear}>
+          <X />
+          Clear search
+        </button>
+      </div>
+      <p>
+        <Search />
+        Try <code>"graph traversal"</code> for a phrase, <code>OR</code> for alternatives or{" "}
+        <code>-trees</code> to exclude a term.
+      </p>
+    </div>
+  );
+}
+
+export function Pagination({ result }: { result: ReturnType<typeof useSearch> }) {
+  if (!result.hasMore && !result.offset) return null;
+  function move(direction: number) {
+    result.move(direction);
+    window.scrollTo(0, 0);
+  }
+  return (
+    <div className="pagination">
+      <button className="outline" disabled={!result.offset} onClick={() => move(-1)}>
+        <ArrowLeft />
+        Previous
+      </button>
+      <span>Page {1 + result.offset / limit}</span>
+      <button className="outline" disabled={!result.hasMore} onClick={() => move(1)}>
+        Next
+        <ArrowRight />
+      </button>
+    </div>
+  );
+}

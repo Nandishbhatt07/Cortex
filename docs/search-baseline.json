@@ -1,0 +1,120 @@
+{
+  "commit": "b3491d1abc0ec232359ac859d8abced5da29f84e",
+  "environment": {
+    "postgres": "17.12",
+    "python": "3.13.18",
+    "os": "Windows-11-10.0.26300-SP0",
+    "cpu": "AMD64",
+    "logical_cores": 16
+  },
+  "items": 5010,
+  "positive_queries": 12,
+  "old_hits_at_5": 3,
+  "hits_at_5": 11,
+  "negative_control_pass": true,
+  "selective_plan": {
+    "query": "networkx.org",
+    "used_gin": true
+  },
+  "scope": "FastAPI TestClient with session and DB connection per request, no network or UI",
+  "concurrency": 1,
+  "warmup": 13,
+  "rounds": 8,
+  "requests": 104,
+  "p50_ms": 112.3,
+  "p95_ms": 227.86,
+  "errors": [],
+  "judgments": [
+    {
+      "query": "graph traversal",
+      "expected": "Graph traversal",
+      "first": "Graph traversal",
+      "old_hit": false,
+      "hit": true
+    },
+    {
+      "query": "database index",
+      "expected": "Database indexes",
+      "first": "Database indexes",
+      "old_hit": true,
+      "hit": true
+    },
+    {
+      "query": "round robin scheduling",
+      "expected": "Operating systems",
+      "first": "Operating systems",
+      "old_hit": false,
+      "hit": true
+    },
+    {
+      "query": "priority queue",
+      "expected": "Shortest path",
+      "first": "Shortest path",
+      "old_hit": true,
+      "hit": true
+    },
+    {
+      "query": "restore backup",
+      "expected": "Recovery notes",
+      "first": "Recovery notes",
+      "old_hit": false,
+      "hit": true
+    },
+    {
+      "query": "caching",
+      "expected": "Queue lab",
+      "first": "Queue lab",
+      "old_hit": false,
+      "hit": true
+    },
+    {
+      "query": "networkx.org",
+      "expected": "Graph tools",
+      "first": "Graph tools",
+      "old_hit": true,
+      "hit": true
+    },
+    {
+      "query": "service failure",
+      "expected": "Debugging a service",
+      "first": "Debugging a service",
+      "old_hit": false,
+      "hit": true
+    },
+    {
+      "query": "consensus",
+      "expected": "Distributed consensus",
+      "first": "Distributed consensus",
+      "old_hit": false,
+      "hit": true
+    },
+    {
+      "query": "tree nodes",
+      "expected": "Data structures",
+      "first": "Data structures",
+      "old_hit": false,
+      "hit": true
+    },
+    {
+      "query": "shortest path",
+      "expected": "Shortest path",
+      "first": "Shortest path",
+      "old_hit": false,
+      "hit": true
+    },
+    {
+      "query": "OS scheduler",
+      "expected": "Operating systems",
+      "first": null,
+      "old_hit": false,
+      "hit": false
+    },
+    {
+      "query": "xylophone",
+      "expected": null,
+      "first": null,
+      "old_hit": false,
+      "hit": false
+    }
+  ]
+}

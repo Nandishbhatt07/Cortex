@@ -1000,3 +1000,68 @@ aside {
     padding: 12px 2px;
   }
 }
+
+.searchTools {
+  padding: 17px 20px;
+  border: 1px solid #e1dcf7;
+  background: linear-gradient(115deg, #f6f4ff, #eeeafd);
+  border-radius: 15px;
+}
+.searchFilters,
+.pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.searchFilters select {
+  padding: 7px 10px;
+  font-size: 13px;
+  max-width: 44%;
+}
+.searchFilters .text {
+  margin-left: auto;
+  font-size: 13px;
+}
+.searchTools p {
+  margin-top: 14px;
+  color: #5c5674;
+  font-size: 13px;
+  line-height: 1.85;
+}
+.searchTools p svg {
+  vertical-align: middle;
+  margin-right: 6px;
+  width: 15px;
+  color: var(--purple);
+}
+.searchTools code {
+  background: #fff;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: #5d3bbc;
+}
+.pagination {
+  margin: 24px auto 0;
+  justify-content: center;
+}
+.pagination button:disabled {
+  cursor: default;
+}
+.searchTools ~ .center {
+  min-height: 180px;
+}
+@media (max-width: 540px) {
+  .searchTools {
+    padding: 12px;
+  }
+  .searchFilters {
+    gap: 6px;
+  }
+  .searchFilters select {
+    max-width: 48%;
+  }
+  .searchFilters .text {
+    margin: 5px 0 0;
+  }
+}
