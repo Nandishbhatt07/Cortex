@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/workspaces")
 
 class SearchInput(Input):
     q: str = Field(min_length=1, max_length=256)
-    kind: Literal["all", "note", "bookmark"] = "all"
+    kind: Literal["all", "note", "bookmark", "document"] = "all"
     tag: str | None = Field(default=None, max_length=32)
     sort: Literal["relevance", "date", "alpha"] = "relevance"
     limit: int = Field(default=12, ge=1, le=30)
@@ -47,7 +47,12 @@ ORDER = {
     "date": "updated_at DESC, id DESC",
     "alpha": "lower(title), id",
 }
-KIND = {"all": "true", "note": "source_url IS NULL", "bookmark": "source_url IS NOT NULL"}
+KIND = {
+    "all": "true",
+    "note": "source_url IS NULL AND filename IS NULL",
+    "bookmark": "source_url IS NOT NULL",
+    "document": "filename IS NOT NULL",
+}
 
 
 def statement(space, data):
@@ -61,7 +66,7 @@ def statement(space, data):
         page AS MATERIALIZED (
             SELECT n.*, ts_rank_cd(ARRAY[0.05, 0.15, 0.55, 1.0]::real[],
                         library_vector(title, tags, body, source_url), q, 32) AS score
-            FROM notes n CROSS JOIN terms
+            FROM library_items n CROSS JOIN terms
             WHERE workspace_id = %s AND {kind} {tag}
               AND numnode(q) > 0 AND querytree(q) <> 'T'
               AND library_vector(title, tags, body, source_url) @@ q

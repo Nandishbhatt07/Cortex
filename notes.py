@@ -45,7 +45,7 @@ item = collection + "/{note_id}"
 @router.get(collection)
 def list_notes(space: Space, db: DB) -> list[Note]:
     return db.execute(
-        "SELECT * FROM notes WHERE workspace_id=%s ORDER BY updated_at DESC, id DESC",
+        "SELECT * FROM library_items WHERE workspace_id=%s ORDER BY updated_at DESC, id DESC",
         (space,),
     ).fetchall()
 
@@ -62,17 +62,23 @@ def create_note(data: NoteInput, space: Space, response: Response, db: DB) -> No
 
 @router.get(item)
 def read_note(note_id: Identifier, space: Space, db: DB) -> Note:
-    return required(db.execute("SELECT * FROM notes WHERE id=%s AND workspace_id=%s",
+    return required(db.execute("SELECT * FROM library_items WHERE id=%s AND workspace_id=%s",
                                (note_id, space)).fetchone())
 
 
 @router.put(item)
 def update_note(note_id: Identifier, data: NoteInput, space: Space, db: DB) -> Note:
-    return required(db.execute(
+    if data.source_url and db.execute(
+        "SELECT 1 FROM library_items WHERE id=%s AND workspace_id=%s AND filename IS NOT NULL",
+        (note_id, space),
+    ).fetchone():
+        raise HTTPException(422, "A document cannot be converted to a bookmark.")
+    required(db.execute(
         """UPDATE notes SET title=%s,body=%s,tags=%s,source_url=%s,updated_at=clock_timestamp()
-           WHERE id=%s AND workspace_id=%s RETURNING *""",
+           WHERE id=%s AND workspace_id=%s RETURNING id""",
         (*data.params(), note_id, space),
     ).fetchone())
+    return read_note(note_id, space, db)
 
 
 @router.delete(item, status_code=204)

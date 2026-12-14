@@ -1,3 +1,6 @@
+import io
+from reportlab.pdfgen.canvas import Canvas
+import worker
 import re
 import secrets
 import unittest
@@ -232,3 +235,112 @@ class LibraryTests(unittest.TestCase):
                      {"limit": 31}, {"offset": -1}, {"sort": "unknown"}, {"kind": "invalid"}):
             response = self.a.post(self.search_url, json={"q": "tree", **data})
             self.assertEqual(response.status_code, 422)
+
+    @property
+    def imports(self):
+        return self.path.removesuffix("/notes") + "/documents"
+
+    def upload(self, content, name="example.txt", replace=None):
+        path = self.imports + (f"?replace={replace}" if replace else "")
+        return self.a.post(path, content=content, headers={"X-Filename": name})
+
+    def finish(self, response):
+        self.assertEqual(response.status_code, 202, response.text)
+        with connect(self.url) as db:
+            self.assertTrue(worker.process_one(db))
+        return self.a.get(self.imports + "/" + str(response.json()["id"])).json()
+
+    def test_document_versions_restore_source_and_search(self):
+        file = io.BytesIO()
+        pdf = Canvas(file)
+        pdf.drawString(60, 700, "Orchard experiments")
+        pdf.showPage()
+        pdf.drawString(60, 700, "Citrus fruit")
+        pdf.save()
+        original = file.getvalue()
+        job = self.finish(self.upload(original, "Field%20notes.pdf"))
+        self.assertEqual(job["state"], "ready", job)
+        path = self.path + "/" + str(job["note_id"])
+        self.assertEqual(self.a.get(path).json()["filename"], "Field notes.pdf")
+        self.assertEqual(self.a.get(path + "/file").content, original)
+        self.assertEqual(len(self.find("citrus", kind="document")["hits"]), 1)
+        self.assertFalse(self.find("orchard", kind="note")["hits"])
+        self.assertEqual(self.upload(original,"same.pdf").json()["id"], job["id"])
+        newer = self.finish(self.upload(b"# Volcanoes", "revised.md", job["note_id"]))
+        self.assertEqual(newer["note_id"], job["note_id"])
+        self.assertEqual(self.a.get(path + "/file").content,b"# Volcanoes")
+        self.assertFalse(self.find("citrus")["hits"])
+        self.assertTrue(self.find("volcanoes")["hits"])
+        history = path + "/versions"
+        old = self.a.get(history).json()[0]["id"]
+        self.assertEqual(self.a.get(path + f"/file?version={old}").content, original)
+        restore = self.a.post(history + f"/{old}/restore")
+        self.assertEqual(restore.status_code, 200, restore.text)
+        self.assertIn("Citrus",restore.json()["body"])
+        self.assertEqual(self.a.get(path + "/file").content,original)
+        self.assertTrue(self.find("citrus")["hits"])
+        self.assertFalse(self.find("volcanoes")["hits"])
+        self.assertEqual(len(self.a.get(history).json()),2)
+        self.assertEqual(self.a.delete(path).status_code,204)
+        self.assertEqual(self.a.get(history).status_code,404)
+        self.assertEqual(self.a.get(path+"/file").status_code,404)
+        self.assertEqual(self.a.get(self.imports).json(),[])
+
+    def test_document_interruption_reclaim_and_duplicate(self):
+        first = self.upload(b"Draft content")
+        self.assertEqual(first.status_code,202,first.text)
+        with connect(self.url) as db:
+            stale = worker.claim(db)
+            self.assertIsNone(worker.claim(db))
+            self.assertEqual(self.upload(b"Draft content").json()["id"],stale["id"])
+            db.execute("UPDATE document_jobs SET lease_until=now() WHERE id=%s",(stale["id"],))
+            db.commit()
+            live = worker.claim(db)
+            self.assertEqual(live["attempts"],2)
+            worker.publish(db,stale,"Incorrect stale result")
+            self.assertEqual(self.a.get(self.path).json(),[])
+            worker.publish(db,live,"Draft content")
+            worker.publish(db,live,"Repeated publication")
+        self.assertEqual([n["body"] for n in self.a.get(self.path).json()],["Draft content"])
+
+    def test_bad_uploads_and_conflicting_replacement(self):
+        for content, name, status in [(b"", "a.txt",422),(b"abc","../a.txt",422),
+                                      (b"test","a.exe",415),(b"x"*5242881,"large.md",413)]:
+            self.assertEqual(self.upload(content,name).status_code,status)
+        for content,name in [(b"bad","bad.pdf"),(b"\xff","bad.txt"),(b"x"*100001,"big.md")]:
+            job=self.finish(self.upload(content,name))
+            self.assertEqual(job["state"],"failed")
+            self.assertTrue(job["error"])
+        self.assertEqual(self.a.get(self.path).json(),[])
+        good=self.finish(self.upload(b"initial"))
+        path=self.path+"/"+str(good["note_id"])
+        replacement=self.upload(b"pending","new.txt",good["note_id"])
+        self.a.put(path,json={"title":"Kept","body":"important"})
+        self.assertEqual(self.finish(replacement)["state"],"failed")
+        self.assertEqual(self.a.get(path).json()["body"],"important")
+        self.assertEqual(self.a.get(path+"/file").content,b"initial")
+
+    def test_document_privacy(self):
+        job=self.finish(self.upload(b"Secret source"))
+        path=self.path+"/"+str(job["note_id"])
+        self.a.put(path,json={"title":"Private","body":"Updated"})
+        history=path+"/versions"
+        old=history+"/"+str(self.a.get(history).json()[0]["id"])
+        other=self.client()
+        _,own=self.register(other)
+        for endpoint in [self.imports,self.imports+"/"+str(job["id"]),path+"/file",history,old]:
+            self.assertEqual(other.get(endpoint).status_code,404)
+            self.assertEqual(other.get(endpoint.replace(self.path,own)).status_code,404)
+        self.assertEqual(other.post(old+"/restore").status_code,404)
+        self.assertEqual(other.post(old.replace(self.path,own)+"/restore").status_code,404)
+        self.assertEqual(other.post(self.imports,content=b"test",headers={"X-Filename":"a.txt"}).status_code,404)
+
+    def test_bookmark_history(self):
+        path=self.create({**NOTE,"source_url":"https://example.org/","tags":["reading"]})
+        self.a.put(path,json={"title":"Changed","body":"New"})
+        history=path+"/versions"
+        prior=history+"/"+str(self.a.get(history).json()[0]["id"])
+        self.assertEqual(self.a.get(prior).json()["tags"],["reading"])
+        restored=self.a.post(prior+"/restore").json()
+        self.assertEqual(restored["source_url"],"https://example.org/")
+        self.assertEqual(restored["body"],NOTE["body"])

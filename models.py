@@ -71,6 +71,7 @@ class NoteInput(Input):
 
 
 class Note(NoteInput):
+    filename: str | None = None
     id: int
     workspace_id: int
     updated_at: datetime

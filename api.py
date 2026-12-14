@@ -1,8 +1,10 @@
+import asyncio
 import base64
 import hashlib
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
+from threading import Event, Thread
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import auth
+import documents
+import worker
 import notes
 import search
 from database import database_url, migrate
@@ -33,14 +37,24 @@ def browser_page():
     return html, policy.strip()
 
 
-def create_app(url=None):
+def create_app(url=None, *, run_worker=False):
     @asynccontextmanager
     async def lifespan(app):
         app.state.url = url or database_url()
         migrate(app.state.url)
-        yield
+        if not run_worker:
+            yield
+            return
+        stop = Event()
+        thread = Thread(target=worker.work, args=(app.state.url, stop), daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            await asyncio.to_thread(thread.join, 30)
 
-    app = FastAPI(title="Cortex", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.5.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
@@ -80,8 +94,9 @@ def create_app(url=None):
     app.include_router(auth.router)
     app.include_router(notes.router)
     app.include_router(search.router)
+    app.include_router(documents.router)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
     return app
 
 
-app = create_app()
+app = create_app(run_worker=True)
