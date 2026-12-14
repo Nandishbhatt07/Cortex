@@ -1,0 +1,142 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ArrowRight, RotateCw } from "lucide-react";
+import { Account, Workspace, RequestError, api, message } from "./library";
+import { Brand, Loading, TopicArt } from "./shared";
+import { Dashboard } from "./dashboard";
+
+type Session = { user: Account; spaces: Workspace[] };
+
+export default function Home() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  async function open() {
+    setError("");
+    setLoading(true);
+    try {
+      const user = await api<Account>("/api/auth/me");
+      const spaces = await api<Workspace[]>("/api/workspaces");
+      if (!spaces.length) throw new Error("No workspace available.");
+      setSession({ user, spaces });
+    } catch (err) {
+      if (!(err instanceof RequestError && err.status === 401)) setError(message(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    void open();
+  }, []);
+
+  if (loading) return <Loading label="Opening your library" />;
+  if (error)
+    return (
+      <div className="center">
+        <Brand />
+        <p role="alert">{error}</p>
+        <button className="primary" onClick={open}>
+          <RotateCw />
+          Retry
+        </button>
+      </div>
+    );
+  if (!session) return <Welcome onReady={open} />;
+  return (
+    <Dashboard user={session.user} initialSpaces={session.spaces} onExit={() => setSession(null)} />
+  );
+}
+
+function Welcome({ onReady }: { onReady: () => void }) {
+  const [register, setRegister] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function signIn(form?: HTMLFormElement) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const path = !form ? "demo" : register ? "register" : "login";
+      await api(
+        "/api/auth/" + path,
+        "POST",
+        form ? Object.fromEntries(new FormData(form)) : undefined,
+      );
+      onReady();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="welcome">
+      <section className="intro">
+        <Brand />
+        <h1>A home for your ideas.</h1>
+        <p>Save a source, capture a thought, and follow the connections between them.</p>
+        <TopicArt tags={["graphs", "research", "search"]} />
+      </section>
+      <form
+        className="login"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void signIn(e.currentTarget);
+        }}
+      >
+        <h2>{register ? "Create your account" : "Welcome back"}</h2>
+        <p>
+          {register
+            ? "Your library will be stored on this computer."
+            : "Sign in to your private workspace."}
+        </p>
+        <label>
+          Username
+          <input
+            required
+            name="username"
+            autoComplete="username"
+            pattern="[A-Za-z0-9_]{3,32}"
+            title="3–32 letters, digits or underscores"
+          />
+        </label>
+        <label>
+          Password
+          <input
+            name="password"
+            type="password"
+            required
+            autoComplete={register ? "new-password" : "current-password"}
+            minLength={12}
+            maxLength={128}
+            placeholder="At least 12 characters"
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button className="primary" disabled={busy}>
+          {busy ? "Opening…" : register ? "Create account" : "Sign in"}
+          <ArrowRight />
+        </button>
+        <button
+          type="button"
+          className="text"
+          disabled={busy}
+          onClick={() => {
+            setRegister(!register);
+            setError("");
+          }}
+        >
+          {register ? "Already have an account? Sign in" : "Create a local account"}
+        </button>
+        <hr />
+        <button type="button" className="outline" disabled={busy} onClick={() => signIn()}>
+          Explore a sample library
+        </button>
+        <small>Demo access ends at sign-out or after 24 hours.</small>
+      </form>
+    </main>
+  );
+}

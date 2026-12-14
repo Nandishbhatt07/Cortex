@@ -1,0 +1,27 @@
+{
+  "name": "cortex-library",
+  "version": "0.3.0",
+  "private": true,
+  "scripts": {
+    "build": "next build --webpack",
+    "test": "tsx --test tests/*.test.tsx",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5",
+    "lucide-react": "1.91.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "jsdom": "^26.1.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4",
+    "typescript": "^5.9.0"
+  }
+}

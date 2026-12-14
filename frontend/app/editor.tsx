@@ -1,0 +1,188 @@
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Check, Link2, Trash2 } from "lucide-react";
+import { api, collection, Item, message, relatedTo } from "./library";
+import { Modal } from "./shared";
+
+type Props = {
+  space: number;
+  items: Item[];
+  item: Item | null;
+  initialTag: string;
+  bookmark: boolean;
+  close: () => void;
+  follow: (item: Item) => void;
+  commit: (saved: Item | null) => void;
+};
+
+export function Editor({ space, items, item, initialTag, bookmark, close, follow, commit }: Props) {
+  const original = {
+    title: item?.title ?? "",
+    body: item?.body ?? "",
+    link: item?.source_url ?? "",
+    tags: item?.tags.join(", ") ?? initialTag,
+  };
+  const [draft, setDraft] = useState(original);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const dirty = JSON.stringify(draft) !== JSON.stringify(original);
+  const related = item ? relatedTo(item, items).slice(0, 4) : [];
+  const requiredLink = bookmark && !item;
+  const path = collection(space) + (item ? "/" + item.id : "");
+  const discard = () => !busy && (!dirty || confirm("Discard unsaved changes?"));
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  function field(key: keyof typeof draft) {
+    return {
+      value: draft[key],
+      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        setDraft({ ...draft, [key]: e.target.value });
+        setError("");
+      },
+    };
+  }
+
+  async function save(remove = false) {
+    if (busy) return;
+    const tags = draft.tags
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (remove) {
+      if (!item || !confirm("Permanently delete this item?")) return;
+    } else {
+      if (!draft.title.trim()) return setError("Enter a title.");
+      if (tags.length > 12 || tags.some((t) => t.length > 32))
+        return setError("Use up to 12 tags of 32 characters each.");
+    }
+    setError("");
+    setBusy(true);
+    try {
+      if (remove) {
+        await api(path, "DELETE");
+        commit(null);
+      } else {
+        const data = {
+          title: draft.title,
+          body: draft.body,
+          source_url: draft.link.trim() || null,
+          tags,
+        };
+        const result = await api<Item>(path, item ? "PUT" : "POST", data);
+        commit(result);
+      }
+    } catch (err) {
+      const reason = message(err);
+      setError(
+        reason === "Check the source_url field."
+          ? "Use an HTTP or HTTPS link without an embedded username or password."
+          : reason,
+      );
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title={item ? "Edit item" : requiredLink ? "Add bookmark" : "Add item"}
+      close={() => discard() && close()}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+            e.preventDefault();
+            if (!busy) e.currentTarget.requestSubmit();
+          }
+        }}
+      >
+        <fieldset disabled={busy}>
+          <label>
+            Title
+            <input
+              required
+              maxLength={200}
+              placeholder="Give this idea a name"
+              {...field("title")}
+            />
+          </label>
+          <label>
+            Source URL <small>{requiredLink ? "Required" : "Optional · saves as a bookmark"}</small>
+            <input
+              type="url"
+              required={requiredLink}
+              placeholder="https://"
+              maxLength={2083}
+              {...field("link")}
+            />
+          </label>
+          {item?.source_url && item.source_url === draft.link && (
+            <a className="source" href={item.source_url} target="_blank" rel="noopener noreferrer">
+              <Link2 />
+              Open {new URL(item.source_url).hostname}
+              <ArrowUpRight />
+            </a>
+          )}
+          <label>
+            Notes
+            <textarea
+              placeholder="What do you want to remember?"
+              maxLength={100000}
+              rows={5}
+              {...field("body")}
+            />
+          </label>
+          <label>
+            Tags <small>Separate with commas</small>
+            <input placeholder="research, graphs" {...field("tags")} />
+          </label>
+          {related.length > 0 && (
+            <section className="related">
+              <h3>Related by shared tags</h3>
+              {related.map(({ item: other }) => (
+                <button
+                  type="button"
+                  className="text"
+                  key={other.id}
+                  onClick={() => discard() && follow(other)}
+                >
+                  {other.title}
+                  <ArrowUpRight />
+                </button>
+              ))}
+            </section>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <footer>
+            {item && (
+              <button
+                type="button"
+                className="icon danger"
+                aria-label="Delete item"
+                onClick={() => save(true)}
+              >
+                <Trash2 />
+              </button>
+            )}
+            <small>{busy ? "Working…" : dirty ? "Unsaved changes" : ""}</small>
+            <button className="primary">
+              <Check />
+              Save item
+            </button>
+          </footer>
+        </fieldset>
+      </form>
+    </Modal>
+  );
+}

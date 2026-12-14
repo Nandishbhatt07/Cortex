@@ -1,0 +1,521 @@
+import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUpRight,
+  Bookmark,
+  Check,
+  ChevronDown,
+  FileText,
+  FolderPlus,
+  Hash,
+  LayoutGrid,
+  Library,
+  List,
+  LogOut,
+  Menu,
+  Network,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
+import {
+  Account,
+  api,
+  collection,
+  filterItems,
+  Item,
+  message,
+  relatedTo,
+  tagsOf,
+  View,
+  Workspace,
+} from "./library";
+import { Editor } from "./editor";
+import { Brand, Loading, Modal, TopicArt } from "./shared";
+
+const views = [
+  ["Library", Library],
+  ["Notes", FileText],
+  ["Bookmarks", Bookmark],
+  ["Connections", Network],
+] as const;
+const plural = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s");
+type Props = { user: Account; initialSpaces: Workspace[]; onExit: () => void };
+
+export function Dashboard({ user, initialSpaces, onExit }: Props) {
+  const [spaces, setSpaces] = useState(initialSpaces);
+  const [space, setSpace] = useState(initialSpaces[0]);
+  const [modal, setModal] = useState(false);
+  const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  async function signOut() {
+    if (user.demo && !confirm("Sign out and end access to this sample library?")) return;
+    setPending(true);
+    try {
+      await api("/api/auth/logout", "POST");
+      onExit();
+    } catch (e) {
+      setPending(false);
+      setError(message(e));
+    }
+  }
+
+  return (
+    <div
+      className={"shell" + (drawer ? " expanded" : "")}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setDrawer(false);
+      }}
+    >
+      {drawer && (
+        <button className="shade" aria-label="Close sidebar" onClick={() => setDrawer(false)} />
+      )}
+      <aside>
+        <Brand />
+        <div className="workspace">
+          <b>{space.name[0].toUpperCase()}</b>
+          <span title={space.name}>{space.name}</span>
+          <ChevronDown />
+          <select
+            aria-label="Workspace"
+            value={space.id}
+            onChange={(e) => {
+              if (e.target.value === "new") setModal(true);
+              else setSpace(spaces.find((w) => w.id === Number(e.target.value))!);
+              setDrawer(false);
+            }}
+          >
+            {spaces.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+            <option value="new">＋ New workspace</option>
+          </select>
+        </div>
+        <button
+          className="space-add"
+          onClick={() => {
+            setModal(true);
+            setDrawer(false);
+          }}
+        >
+          <FolderPlus />
+          New workspace
+        </button>
+        <div id="navigation" ref={setSidebar} />
+        <div className="profile">
+          <b>{user.demo ? "D" : user.username[0].toUpperCase()}</b>
+          <div>
+            <strong>{user.demo ? "Demo user" : user.username}</strong>
+            <small>{user.demo ? "24-hour session" : "Local account"}</small>
+          </div>
+          <button
+            className="icon"
+            title="Sign out"
+            aria-label="Sign out"
+            disabled={pending}
+            onClick={signOut}
+          >
+            <LogOut />
+          </button>
+        </div>
+      </aside>
+      <main>
+        {error && <p role="alert">{error}</p>}
+        <LibraryView
+          sidebar={sidebar}
+          key={space.id}
+          space={space}
+          showMenu={() => setDrawer(true)}
+          hideMenu={() => setDrawer(false)}
+        />
+      </main>
+      {modal && (
+        <CreateWorkspace
+          close={() => setModal(false)}
+          done={(w) => {
+            setSpaces([...spaces, w]);
+            setSpace(w);
+            setModal(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CreateWorkspace({ close, done }: { close: () => void; done: (w: Workspace) => void }) {
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const name = new FormData(e.currentTarget).get("name");
+    setPending(true);
+    try {
+      done(await api<Workspace>("/api/workspaces", "POST", { name }));
+    } catch (err) {
+      setError(message(err));
+      setPending(false);
+    }
+  }
+  return (
+    <Modal title="New workspace" close={() => !pending && close()}>
+      <form onSubmit={submit}>
+        <label>
+          Name
+          <input name="name" required maxLength={60} placeholder="Reading list" />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <button className="primary" disabled={pending}>
+            <Check />
+            Create workspace
+          </button>
+        </footer>
+      </form>
+    </Modal>
+  );
+}
+
+function LibraryView({
+  space,
+  sidebar,
+  showMenu,
+  hideMenu,
+}: {
+  space: Workspace;
+  sidebar: HTMLDivElement | null;
+  showMenu: () => void;
+  hideMenu: () => void;
+}) {
+  const [items, setItems] = useState<Item[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+  const [view, setView] = useState<View>("Library");
+  const [tag, setTag] = useState("");
+  const [query, setQuery] = useState("");
+  const [alpha, setAlpha] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [editor, setEditor] = useState<Item | null | undefined>();
+  const search = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    api<Item[]>(collection(space.id))
+      .then((rows) => {
+        if (active) setItems(rows);
+      })
+      .catch((err) => {
+        if (active) setError(message(err));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [space.id, reload]);
+
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        e.preventDefault();
+        search.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+
+  const tags = tagsOf(items);
+  const links = items.filter((i) => i.source_url).length;
+  const filtered = filterItems(items, view, tag, query);
+  if (alpha) filtered.sort((a, b) => a.title.localeCompare(b.title));
+  const filteredView = tag || query;
+  function select(next: View, name = "") {
+    setView(next);
+    setTag(name);
+    setQuery("");
+    hideMenu();
+  }
+  return (
+    <>
+      {sidebar &&
+        createPortal(
+          <>
+            <h3>Workspace</h3>
+            <nav aria-label="Library views">
+              {views.map(([name, Icon]) => (
+                <button aria-pressed={view === name} key={name} onClick={() => select(name)}>
+                  <Icon />
+                  {name}
+                  {name !== "Connections" && (
+                    <small>
+                      {name === "Library"
+                        ? items.length
+                        : name === "Bookmarks"
+                          ? links
+                          : items.length - links}
+                    </small>
+                  )}
+                </button>
+              ))}
+            </nav>
+            <h3>Tags</h3>
+            <nav aria-label="Tags">
+              {tags.map(([name, count], i) => (
+                <button
+                  key={name}
+                  aria-pressed={tag === name}
+                  onClick={() => select(view, name === tag ? "" : name)}
+                >
+                  <Hash className={"c" + (i % 5)} />
+                  <span>{name}</span>
+                  <small>{count}</small>
+                </button>
+              ))}
+              {!tags.length && !loading && (
+                <small>Tags appear here when you add them to an item.</small>
+              )}
+            </nav>
+          </>,
+          sidebar,
+        )}
+      <header>
+        <button className="icon mobile" aria-label="Open sidebar" onClick={showMenu}>
+          <Menu />
+        </button>
+        <label className="search">
+          <Search />
+          <input
+            type="search"
+            aria-label="Search library"
+            ref={search}
+            placeholder="Search your library"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <kbd>Ctrl K</kbd>
+        </label>
+        <button className="primary" disabled={loading || !!error} onClick={() => setEditor(null)}>
+          <Plus />
+          Add item
+        </button>
+      </header>
+      {loading ? (
+        <Loading label="Loading workspace" />
+      ) : error ? (
+        <div className="center">
+          <p role="alert">{error}</p>
+          <button className="outline" onClick={() => setReload(reload + 1)}>
+            Retry
+          </button>
+        </div>
+      ) : (
+        <section className="content">
+          <div className="hero">
+            <div>
+              <h1>{view === "Library" ? "Knowledge library" : view}</h1>
+              <p>
+                {view === "Connections"
+                  ? "Explore items that share tags."
+                  : [
+                      plural(items.length - links, "note"),
+                      plural(links, "bookmark"),
+                      plural(tags.length, "tag"),
+                    ].join("  ·  ")}
+              </p>
+            </div>
+            <TopicArt tags={tags.map(([name]) => name)} select={(name) => select(view, name)} />
+          </div>
+          <div className="heading">
+            <h2>
+              {query
+                ? "Search results"
+                : view === "Connections"
+                  ? "Shared tags"
+                  : view === "Library"
+                    ? "All items"
+                    : view}
+            </h2>
+            {tag && (
+              <button className="chip" onClick={() => setTag("")}>
+                #{tag}
+                <X />
+              </button>
+            )}
+            {filteredView && <small>{filtered.length}</small>}
+            <div className="actions">
+              <select
+                value={alpha ? "alpha" : "date"}
+                aria-label="Sort items"
+                onChange={(e) => setAlpha(e.target.value === "alpha")}
+              >
+                <option value="date">Recently updated</option>
+                <option value="alpha">Title A–Z</option>
+              </select>
+              {view !== "Connections" && (
+                <div className="toggle">
+                  <button
+                    className="icon"
+                    aria-label="Grid view"
+                    aria-pressed={!compact}
+                    onClick={() => setCompact(false)}
+                  >
+                    <LayoutGrid />
+                  </button>
+                  <button
+                    className="icon"
+                    aria-label="List view"
+                    aria-pressed={compact}
+                    onClick={() => setCompact(true)}
+                  >
+                    <List />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          {filtered.length === 0 ? (
+            <div className="empty">
+              <Library />
+              <h2>{filteredView ? "No matching items" : "Nothing here yet"}</h2>
+              {filteredView ? (
+                <button className="text" onClick={() => select("Library")}>
+                  Clear filters
+                </button>
+              ) : (
+                <button className="text" onClick={() => setEditor(null)}>
+                  <Plus />
+                  Add {view === "Bookmarks" ? "a bookmark" : "your first item"}
+                </button>
+              )}
+            </div>
+          ) : view === "Connections" ? (
+            <Connections rows={filtered} all={items} edit={setEditor} />
+          ) : (
+            <div className={compact ? "cards compact" : "cards"}>
+              {filtered.map((item) => (
+                <Card key={item.id} item={item} open={() => setEditor(item)} pick={setTag} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {editor !== undefined && (
+        <Editor
+          key={editor?.id ?? "new"}
+          item={editor}
+          items={items}
+          space={space.id}
+          initialTag={tag}
+          bookmark={view === "Bookmarks"}
+          close={() => setEditor(undefined)}
+          follow={setEditor}
+          commit={(saved) => {
+            const rest = items.filter((i) => i.id !== editor?.id);
+            setItems(saved ? [saved, ...rest] : rest);
+            setEditor(undefined);
+            select("Library");
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Card({ item, open, pick }: { item: Item; open: () => void; pick: (tag: string) => void }) {
+  const link = item.source_url;
+  return (
+    <article>
+      <button className="cardOpen" onClick={open} aria-label={"Open " + item.title}>
+        <span className="meta">
+          <span className={link ? "tile green" : "tile"}>{link ? <Bookmark /> : <FileText />}</span>
+          {link ? "Bookmark" : "Note"}
+          <time dateTime={item.updated_at}>
+            {new Date(item.updated_at).toLocaleDateString(undefined, {
+              month: "short",
+              day: "numeric",
+            })}
+          </time>
+        </span>
+        <strong>{item.title}</strong>
+        <span className="preview">{item.body || link || "Empty note"}</span>
+      </button>
+      <div className="chips">
+        {item.tags.map((t) => (
+          <button key={t} className="chip" onClick={() => pick(t)}>
+            #{t}
+          </button>
+        ))}
+        {link && (
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="icon"
+            title={"Open " + new URL(link).hostname}
+          >
+            <ArrowUpRight />
+          </a>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function Connections({
+  rows,
+  all,
+  edit,
+}: {
+  rows: Item[];
+  all: Item[];
+  edit: (item: Item) => void;
+}) {
+  const [id, setId] = useState(rows[0].id);
+  const focus = rows.find((item) => item.id === id) ?? rows[0];
+  const related = relatedTo(focus, all);
+  return (
+    <section className="connections">
+      <label>
+        Start from
+        <select value={focus.id} onChange={(e) => setId(Number(e.target.value))}>
+          {rows.map((item) => (
+            <option value={item.id} key={item.id}>
+              {item.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button className="focus" onClick={() => edit(focus)}>
+        <Network />
+        {focus.title}
+        <ArrowUpRight />
+      </button>
+      {related.length ? (
+        related.map(({ item, shared }) => (
+          <div className="edge" key={item.id}>
+            <button onClick={() => edit(item)}>
+              {item.title}
+              <small>{shared.map((t) => "#" + t).join("  ")}</small>
+            </button>
+          </div>
+        ))
+      ) : (
+        <p>No shared tags yet. Add the same tag to another item in this workspace.</p>
+      )}
+    </section>
+  );
+}
