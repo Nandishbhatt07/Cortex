@@ -29,7 +29,7 @@ Send a signed-in POST request to `/api/workspaces/{workspace_id}/search`. A JSON
 }
 ```
 
-Only `q` is required. It accepts 1–256 characters and cannot be blank. The optional kind is `all`, `note` or `bookmark`. A tag is an exact normalized match. Sort by `relevance`, `date` or `alpha`. Limit is 1–30 and offset is 0–1,000,000. Invalid options return 422. Empty, stop-word-only or exclusion-only parsed queries yield no hits.
+Only `q` is required. It accepts 1–256 characters and cannot be blank. The optional kind is `all`, `note`, `document` or `bookmark`. A tag is an exact normalized match. Sort by `relevance`, `date` or `alpha`. Limit is 1–30 and offset is 0–1,000,000. Invalid options return 422. Empty, stop-word-only or exclusion-only parsed queries yield no hits.
 
 The response contains `hits` and `has_more`. Each hit includes the editable item, a plain-text excerpt and a score. React renders the excerpt as text. PostgreSQL uses English stemming, a GIN index on a weighted text vector, and cover-density ranking. The weights for title, tag, body and URL tokens are 1, 0.55, 0.15 and 0.05. Frequency and proximity can also influence the order. The score expresses relative ranking within a query. Ties use most recent edit and then descending ID. Offsets can shift if someone edits between requests.
 

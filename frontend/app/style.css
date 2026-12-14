@@ -1065,3 +1065,173 @@ aside {
     margin: 5px 0 0;
   }
 }
+.importButton {
+  margin-left: auto;
+}
+.tile.amber {
+  color: #ab631b;
+  background: #fff0d9;
+}
+.fileBox {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  border: 1.5px dashed #bcaee8;
+  padding: 30px 15px;
+  background: #f7f5ff;
+  color: #5037ab;
+  border-radius: 14px;
+  text-align: center;
+}
+.fileBox:focus-within {
+  outline: 2px solid var(--purple);
+}
+.fileBox input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.fileBox svg {
+  width: 32px;
+  height: 32px;
+}
+.fileBox strong,
+.jobList strong,
+.snapshot,
+.version span,
+.currentVersion strong,
+.notice,
+.fileActions a {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: 100%;
+}
+.importForm p {
+  margin: 12px 0;
+}
+.importForm > .primary {
+  width: 100%;
+}
+.fileActions,
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: #f6f5fc;
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.fileActions a {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+.notice {
+  margin: 14px 4.75% 0;
+}
+.historyButton,
+.back {
+  margin: 10px 0 16px;
+  font-size: 13px;
+}
+.recentTitle {
+  margin: 24px 0 10px;
+}
+.jobList {
+  max-height: 180px;
+  overflow: auto;
+}
+.jobList > div,
+.version,
+.currentVersion {
+  border-top: 1px solid var(--line);
+  padding: 12px 4px;
+}
+.jobList strong,
+.currentVersion strong {
+  font-size: 13px;
+  font-weight: 580;
+}
+.jobList button,
+.jobList small,
+.currentVersion small {
+  white-space: nowrap;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.jobList > div > small {
+  white-space: normal;
+}
+.snapshot pre {
+  max-height: 38vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  background: var(--soft);
+  padding: 14px;
+  border-radius: 10px;
+}
+.snapshot h2 {
+  margin: 10px 0;
+}
+.version {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  padding-inline: 12px;
+  border-radius: 0;
+  gap: 16px;
+}
+.version:hover {
+  background: var(--soft);
+}
+.version small {
+  display: block;
+}
+.version svg {
+  color: var(--purple);
+}
+@media (max-width: 980px) {
+  .importButton span {
+    display: none;
+  }
+  .importButton {
+    padding: 11px;
+  }
+  header .search {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+  }
+  .hero p {
+    max-width: 242px;
+  }
+}
+@media (max-width: 460px) {
+  header .search input {
+    font-size: 13px;
+  }
+  header .search {
+    padding-inline: 7px;
+  }
+  header .primary {
+    padding-inline: 9px;
+  }
+  header .primary svg {
+    display: none;
+  }
+  .fileActions a {
+    display: block;
+  }
+}

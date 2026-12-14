@@ -1,13 +1,19 @@
 export type Account = { id: number; username: string; demo: boolean };
 export type Workspace = { id: number; name: string };
 export type Content = { title: string; body: string; source_url: string | null; tags: string[] };
-export type Item = Content & { id: number; workspace_id: number; updated_at: string };
-export type View = "Library" | "Notes" | "Bookmarks" | "Connections";
+export type Item = Content & {
+  id: number;
+  workspace_id: number;
+  updated_at: string;
+  filename?: string | null;
+};
+export type View = "Library" | "Notes" | "Bookmarks" | "Documents" | "Connections";
 
 export function filterItems(items: Item[], view: View, tag: string) {
   return items.filter(
     (item) =>
-      (view !== "Notes" || !item.source_url) &&
+      (view !== "Notes" || (!item.source_url && !item.filename)) &&
+      (view !== "Documents" || !!item.filename) &&
       (view !== "Bookmarks" || !!item.source_url) &&
       (!tag || item.tags.includes(tag)),
   );
@@ -46,14 +52,22 @@ export async function api<T>(
   data?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
+  const file = typeof File !== "undefined" && data instanceof File ? data : null;
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       cache: "no-store",
       credentials: "same-origin",
-      headers: data ? { "Content-Type": "application/json" } : {},
-      body: JSON.stringify(data),
+      headers: file
+        ? {
+            "Content-Type": "application/octet-stream",
+            "X-Filename": encodeURIComponent(file.name),
+          }
+        : data
+          ? { "Content-Type": "application/json" }
+          : {},
+      body: file ?? JSON.stringify(data),
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
         : AbortSignal.timeout(15000),

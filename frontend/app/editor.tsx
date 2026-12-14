@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Check, Link2, Trash2 } from "lucide-react";
+import { ArrowUpRight, Check, Link2, Trash2, History, Download, FileUp } from "lucide-react";
 import { api, collection, Item, message, relatedTo } from "./library";
+import { VersionHistory } from "./documents";
 import { Modal } from "./shared";
 
 type Props = {
@@ -11,10 +12,21 @@ type Props = {
   bookmark: boolean;
   close: () => void;
   follow: (item: Item) => void;
+  replace?: (item: Item) => void;
   commit: (saved: Item | null) => void;
 };
 
-export function Editor({ space, items, item, initialTag, bookmark, close, follow, commit }: Props) {
+export function Editor({
+  space,
+  items,
+  item,
+  initialTag,
+  bookmark,
+  close,
+  follow,
+  commit,
+  replace,
+}: Props) {
   const original = {
     title: item?.title ?? "",
     body: item?.body ?? "",
@@ -22,6 +34,7 @@ export function Editor({ space, items, item, initialTag, bookmark, close, follow
     tags: item?.tags.join(", ") ?? initialTag,
   };
   const [draft, setDraft] = useState(original);
+  const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(original);
@@ -57,7 +70,8 @@ export function Editor({ space, items, item, initialTag, bookmark, close, follow
       .map((t) => t.trim())
       .filter(Boolean);
     if (remove) {
-      if (!item || !confirm("Permanently delete this item?")) return;
+      if (!item || !confirm("Permanently delete this item, its history and any attached files?"))
+        return;
     } else {
       if (!draft.title.trim()) return setError("Enter a title.");
       if (tags.length > 12 || tags.some((t) => t.length > 32))
@@ -90,9 +104,19 @@ export function Editor({ space, items, item, initialTag, bookmark, close, follow
     }
   }
 
+  if (history && item)
+    return <VersionHistory item={item} back={() => setHistory(false)} restored={commit} />;
   return (
     <Modal
-      title={item ? "Edit item" : requiredLink ? "Add bookmark" : "Add item"}
+      title={
+        item?.filename
+          ? "Edit document"
+          : item
+            ? "Edit item"
+            : requiredLink
+              ? "Add bookmark"
+              : "Add item"
+      }
       close={() => discard() && close()}
     >
       <form
@@ -117,16 +141,37 @@ export function Editor({ space, items, item, initialTag, bookmark, close, follow
               {...field("title")}
             />
           </label>
-          <label>
-            Source URL <small>{requiredLink ? "Required" : "Optional · saves as a bookmark"}</small>
-            <input
-              type="url"
-              required={requiredLink}
-              placeholder="https://"
-              maxLength={2083}
-              {...field("link")}
-            />
-          </label>
+          {item?.filename ? (
+            <section className="fileActions">
+              <a href={path + "/file"} download className="source">
+                <Download />
+                {item.filename}
+              </a>
+              <button
+                type="button"
+                className="text"
+                disabled={!replace}
+                onClick={() => {
+                  if (discard()) replace?.(item);
+                }}
+              >
+                <FileUp />
+                Upload new version
+              </button>
+            </section>
+          ) : (
+            <label>
+              Source URL{" "}
+              <small>{requiredLink ? "Required" : "Optional · saves as a bookmark"}</small>
+              <input
+                type="url"
+                required={requiredLink}
+                placeholder="https://"
+                maxLength={2083}
+                {...field("link")}
+              />
+            </label>
+          )}
           {item?.source_url && item.source_url === draft.link && (
             <a className="source" href={item.source_url} target="_blank" rel="noopener noreferrer">
               <Link2 />
@@ -135,7 +180,7 @@ export function Editor({ space, items, item, initialTag, bookmark, close, follow
             </a>
           )}
           <label>
-            Notes
+            {item?.filename ? "Extracted text" : "Notes"}
             <textarea
               placeholder="What do you want to remember?"
               maxLength={100000}
@@ -147,6 +192,18 @@ export function Editor({ space, items, item, initialTag, bookmark, close, follow
             Tags <small>Separate with commas</small>
             <input placeholder="research, graphs" {...field("tags")} />
           </label>
+          {item && (
+            <button
+              type="button"
+              className="text historyButton"
+              disabled={dirty}
+              title={dirty ? "Save your changes to view history" : "Version history"}
+              onClick={() => setHistory(true)}
+            >
+              <History />
+              Version history
+            </button>
+          )}
           {related.length > 0 && (
             <section className="related">
               <h3>Related by shared tags</h3>

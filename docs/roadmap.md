@@ -53,6 +53,12 @@ The original in-browser substring filter returned items by recency and required 
 
 A labeled development query exposed a tie between an explicit tag and two incidental mentions. The [baseline](04-search.md) records the tuning and the remaining vocabulary miss. Keep a separate evaluation set for future semantic and hybrid retrieval.
 
+### Decision 007 · Queue imports and keep file versions in PostgreSQL
+
+The local worker claims a job in a short transaction, then parses the document in a subprocess. A lease allows another worker to recover interrupted work. The worker checks its attempt number before publishing the item, file reference and job state in a single transaction. Using Redis now would require another service and a recovery plan for inconsistencies between the queue and database. Revisit Redis if queue traffic or polling causes measurable database contention.
+
+A trigger preserves the outgoing item and a reference to the uploaded bytes on every update. Restoring a version updates the live row and the file reference together, so the existing full-text index tracks the current version. Database storage keeps local backups simple but grows with file size and edit frequency. Revisit object storage and retention rules before scaling uploads.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -64,3 +70,4 @@ A labeled development query exposed a tie between an explicit tag and two incide
 | 2026-12-14 | [Milestone 2](02-workspaces.md) local demo verified, review open | All 15 tests passed with portable PostgreSQL 17, including second-account isolation and session revocation. Verified related items, switching workspaces, and a saved edit and session after restarting the web process. Docker Compose and remote CI have not run here. Student walkthrough deferred. |
 | 2026-12-14 | [Milestone 3](03-frontend.md) local demo verified, review open | Next.js production export, TypeScript checks, five frontend tests and fifteen API and validation tests passed locally. Verified the sample library, tag connections, mobile layout, empty workspace and correction of a rejected save in the browser. Remote CI and student walkthrough remain pending. |
 | 2026-12-14 | [Milestone 4](04-search.md) local demo verified, review open | 20 backend and 7 frontend tests passed. Verified phrase search, combined filters and exclusions in the browser. On 5,010 synthetic items, 11/12 intended matches were in the top five. Local API p95 was 227.86 ms. Student walkthrough and remote CI remain pending. |
+| 2026-12-14 | [Milestone 5](05-documents.md) local demo verified, review open | 25 backend and 11 frontend tests passed, including lease recovery, duplicate uploads, access isolation and an active search during processing. Verified PDF import, text replacement, preview and restore in the browser. Only the restored keyword matched after restore. Student walkthrough and remote CI remain pending. |

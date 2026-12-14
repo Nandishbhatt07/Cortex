@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Search, X } from "lucide-react";
 import { api, Item, message, View } from "./library";
 
@@ -9,11 +9,19 @@ type Result = { key: string; page?: Page; error?: string };
 const limit = 12;
 
 export function useSearch(space: number, q: string, view: View, tag: string, sort: string) {
-  const kind = view === "Notes" ? "note" : view === "Bookmarks" ? "bookmark" : "all";
+  const kind =
+    view === "Documents"
+      ? "document"
+      : view === "Notes"
+        ? "note"
+        : view === "Bookmarks"
+          ? "bookmark"
+          : "all";
   const filters = JSON.stringify([space, q, kind, tag, sort]);
   const [cursor, setCursor] = useState({ filters, offset: 0 });
   const offset = cursor.filters === filters ? cursor.offset : 0;
-  const [attempt, retry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const [result, setResult] = useState<Result>();
   const key = JSON.stringify([filters, offset, attempt]);
 
@@ -51,7 +59,7 @@ export function useSearch(space: number, q: string, view: View, tag: string, sor
     rows: current?.page?.hits ?? [],
     pending: Boolean(q && !current),
     error: current?.error,
-    retry: () => retry((n) => n + 1),
+    retry,
     hasMore: current?.page?.has_more ?? false,
     offset,
     move: (direction: number) =>
@@ -83,6 +91,7 @@ export function SearchTools({
           <option value="Library">All items</option>
           <option>Notes</option>
           <option>Bookmarks</option>
+          <option>Documents</option>
           <option>Connections</option>
         </select>
         <select

@@ -2,6 +2,7 @@ import "./browser.mjs";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ImportDialog, VersionHistory } from "../app/documents";
 import { Editor } from "../app/editor";
 import { Dashboard } from "../app/dashboard";
 import { filterItems, Item, relatedTo, tagsOf } from "../app/library";
@@ -200,4 +201,103 @@ test("failed search can retry and old responses cannot replace new results", asy
   finish(Response.json({ hits: [link], has_more: false }));
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(screen.getByText("No matching items"));
+});
+
+const documentItem = { ...row, filename: "Tree index.md" };
+
+test("documents appear separately from plain notes and bookmarks", () => {
+  const items = [documentItem, extra, link];
+  assert.deepEqual(filterItems(items, "Documents", "graphs"), [documentItem]);
+  assert.deepEqual(filterItems(items, "Notes", "research"), [extra]);
+  assert.deepEqual(filterItems(items, "Bookmarks", ""), [link]);
+});
+
+test("import sends original bytes with the encoded filename and opens the ready item", async () => {
+  const file = new File(["Traversal"], documentItem.filename);
+  const job = { id: 3, state: "ready", note_id: row.id, filename: file.name };
+  const requests: RequestInit[] = [];
+  const opened: Item[] = [];
+  global.fetch = async (path, init) => {
+    if (init?.method === "POST") {
+      assert.equal(path, "/api/workspaces/1/documents");
+      requests.push(init);
+      return Response.json(job, { status: 202 });
+    }
+    if (path === "/api/workspaces/1/notes/10") return Response.json(documentItem);
+    return Response.json(requests.length ? [job] : []);
+  };
+  render(
+    <ImportDialog space={1} target={null} close={() => {}} open={(item) => opened.push(item)} />,
+  );
+  fireEvent.change(screen.getByLabelText("Choose a document"), { target: { files: [file] } });
+  fireEvent.click(screen.getByRole("button", { name: "Import document" }));
+  fireEvent.click(await screen.findByText("Open document"));
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].body, file);
+  assert.equal(new Headers(requests[0].headers).get("x-filename"), "Tree%20index.md");
+  assert.deepEqual(opened, [documentItem]);
+});
+
+test("history previews a specific file and restores it to the same library item", async () => {
+  const past = { ...row, id: 7, filename: "First.pdf", body: "Earlier draft" };
+  const restored: Item[] = [];
+  const path = "/api/workspaces/1/notes/10/versions";
+  global.fetch = async (url, init) => {
+    if (url === path) return Response.json([past]);
+    if (url === path + "/7") return Response.json(past);
+    assert.equal(url, path + "/7/restore");
+    assert.equal(init?.method, "POST");
+    return Response.json({ ...past, id: row.id });
+  };
+  render(
+    <VersionHistory item={documentItem} back={() => {}} restored={(item) => restored.push(item)} />,
+  );
+  fireEvent.click(await screen.findByText(/First.pdf/));
+  await screen.findByText("Earlier draft");
+  assert.equal(
+    screen.getByRole("link").getAttribute("href"),
+    "/api/workspaces/1/notes/10/file?version=7",
+  );
+  assert.deepEqual(restored, []);
+  fireEvent.click(screen.getByText("Restore version"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(restored, [{ ...past, id: row.id }]);
+});
+
+test("closing an import while processing refreshes an active search when ready", async () => {
+  const queued = { id: 3, state: "queued", note_id: null, filename: documentItem.filename };
+  let submitted = false;
+  let searches = 0;
+  global.fetch = async (path, init) => {
+    const url = String(path);
+    if (url.endsWith("/notes")) return Response.json([]);
+    if (url.endsWith("/search")) {
+      searches++;
+      return Response.json({
+        hits: submitted ? [{ ...documentItem, excerpt: "Traversal", score: 1 }] : [],
+        has_more: false,
+      });
+    }
+    if (url.endsWith("/documents/3"))
+      return Response.json({ ...queued, state: "ready", note_id: row.id });
+    if (url.endsWith("/notes/10")) return Response.json(documentItem);
+    if (init?.method === "POST") {
+      submitted = true;
+      return Response.json(queued, { status: 202 });
+    }
+    return Response.json(submitted ? [queued] : []);
+  };
+  render(dashboard);
+  await screen.findByText("Nothing here yet");
+  fireEvent.change(screen.getByLabelText("Search library"), { target: { value: "Traversal" } });
+  await screen.findByText("No matching items");
+  fireEvent.click(screen.getByLabelText("Import document"));
+  fireEvent.change(screen.getByLabelText("Choose a document"), {
+    target: { files: [new File(["Traversal"], documentItem.filename)] },
+  });
+  fireEvent.click(screen.getByText("Import document", { selector: "button" }));
+  await screen.findByText(/Processing will continue/);
+  fireEvent.click(screen.getByLabelText("Close dialog"));
+  await screen.findByRole("button", { name: "Open Trees" });
+  assert.equal(searches, 2);
 });

@@ -6,6 +6,8 @@ import {
   Check,
   ChevronDown,
   FileText,
+  FileUp,
+  Files,
   FolderPlus,
   Hash,
   LayoutGrid,
@@ -31,12 +33,14 @@ import {
   Workspace,
 } from "./library";
 import { useSearch, SearchTools, Pagination } from "./search";
+import { ImportDialog } from "./documents";
 import { Editor } from "./editor";
 import { Brand, Loading, Modal, TopicArt } from "./shared";
 
 const views = [
   ["Library", Library],
   ["Notes", FileText],
+  ["Documents", Files],
   ["Bookmarks", Bookmark],
   ["Connections", Network],
 ] as const;
@@ -204,8 +208,12 @@ function LibraryView({
   const [searchOrder, setSearchOrder] = useState("relevance");
   const term = query.trim();
   const results = useSearch(space.id, term, view, tag, searchOrder);
+  const refreshSearch = results.retry;
   const [compact, setCompact] = useState(false);
   const [editor, setEditor] = useState<Item | null | undefined>();
+  const [target, setTarget] = useState<Item | null | undefined>();
+  const [background, setBackground] = useState<number>();
+  const [notice, setNotice] = useState("");
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -242,6 +250,42 @@ function LibraryView({
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
 
+  useEffect(() => {
+    if (!background) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    async function check() {
+      try {
+        const job = await api<{ state: string; error: string; note_id: number }>(
+          "/api/workspaces/" + space.id + "/documents/" + background,
+        );
+        if (!active) return;
+        if (job.state === "ready") {
+          const doc = await api<Item>(collection(space.id) + "/" + job.note_id);
+          if (active) {
+            setItems((rows) => [doc, ...rows.filter((row) => row.id !== doc.id)]);
+            refreshSearch();
+            setNotice("Document ready · " + doc.title);
+            setBackground(undefined);
+          }
+        } else if (job.state === "failed") {
+          setNotice(job.error);
+          setBackground(undefined);
+        } else timer = setTimeout(check, 1500);
+      } catch (err) {
+        if (active) {
+          setNotice(message(err));
+          setBackground(undefined);
+        }
+      }
+    }
+    void check();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [background, space.id, refreshSearch]);
+  const documents = items.filter((i) => i.filename).length;
   const tags = tagsOf(items);
   const links = items.filter((i) => i.source_url).length;
   const filtered = term ? results.rows : filterItems(items, view, tag);
@@ -270,7 +314,9 @@ function LibraryView({
                         ? items.length
                         : name === "Bookmarks"
                           ? links
-                          : items.length - links}
+                          : name === "Documents"
+                            ? documents
+                            : items.length - links - documents}
                     </small>
                   )}
                 </button>
@@ -316,11 +362,34 @@ function LibraryView({
           />
           <kbd>Ctrl K</kbd>
         </label>
+        <button
+          className="outline importButton"
+          aria-label="Import document"
+          title="Import document"
+          disabled={loading || !!error || !!background}
+          onClick={() => {
+            setNotice("");
+            setTarget(null);
+          }}
+        >
+          <FileUp />
+          <span>Import</span>
+        </button>
         <button className="primary" disabled={loading || !!error} onClick={() => setEditor(null)}>
           <Plus />
           Add item
         </button>
       </header>
+      {(notice || background) && (
+        <div className="notice" role="status">
+          {background ? "Processing document…" : notice}
+          {!background && (
+            <button className="icon" aria-label="Dismiss" onClick={() => setNotice("")}>
+              <X />
+            </button>
+          )}
+        </div>
+      )}
       {loading ? (
         <Loading label="Loading workspace" />
       ) : error ? (
@@ -348,7 +417,8 @@ function LibraryView({
                   {view === "Connections"
                     ? "Explore items that share tags."
                     : [
-                        plural(items.length - links, "note"),
+                        plural(items.length - links - documents, "note"),
+                        plural(documents, "document"),
                         plural(links, "bookmark"),
                         plural(tags.length, "tag"),
                       ].join("  ·  ")}
@@ -429,6 +499,11 @@ function LibraryView({
                 <button className="text" onClick={() => select("Library", "", true)}>
                   Clear filters
                 </button>
+              ) : view === "Documents" ? (
+                <button className="text" disabled={!!background} onClick={() => setTarget(null)}>
+                  <FileUp />
+                  Import your first document
+                </button>
               ) : (
                 <button className="text" onClick={() => setEditor(null)}>
                   <Plus />
@@ -456,6 +531,26 @@ function LibraryView({
           {term && !results.pending && !results.error && <Pagination result={results} />}
         </section>
       )}
+      {target !== undefined && (
+        <ImportDialog
+          space={space.id}
+          target={target}
+          close={(pending, ready) => {
+            setTarget(undefined);
+            if (pending) setBackground(pending);
+            if (ready) {
+              setItems((rows) => [ready, ...rows.filter((row) => row.id !== ready.id)]);
+              select("Documents", "", true);
+            }
+          }}
+          open={(doc) => {
+            setItems((rows) => [doc, ...rows.filter((row) => row.id !== doc.id)]);
+            setTarget(undefined);
+            select("Documents", "", true);
+            setEditor(doc);
+          }}
+        />
+      )}
       {editor !== undefined && (
         <Editor
           key={editor?.id ?? "new"}
@@ -466,6 +561,14 @@ function LibraryView({
           bookmark={view === "Bookmarks"}
           close={() => setEditor(undefined)}
           follow={setEditor}
+          replace={
+            background
+              ? undefined
+              : (item) => {
+                  setTarget(item);
+                  setEditor(undefined);
+                }
+          }
           commit={(saved) => {
             const rest = items.filter((i) => i.id !== editor?.id);
             setItems(saved ? [saved, ...rest] : rest);
@@ -494,8 +597,14 @@ function Card({
     <article>
       <button className="cardOpen" onClick={open} aria-label={"Open " + item.title}>
         <span className="meta">
-          <span className={link ? "tile green" : "tile"}>{link ? <Bookmark /> : <FileText />}</span>
-          {link ? "Bookmark" : "Note"}
+          <span className={item.filename ? "tile amber" : link ? "tile green" : "tile"}>
+            {item.filename ? <Files /> : link ? <Bookmark /> : <FileText />}
+          </span>
+          {item.filename
+            ? item.filename.split(".").pop()?.toUpperCase()
+            : link
+              ? "Bookmark"
+              : "Note"}
           <time dateTime={item.updated_at}>
             {new Date(item.updated_at).toLocaleDateString(undefined, {
               month: "short",
