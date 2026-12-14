@@ -1,0 +1,60 @@
+* { box-sizing: border-box; }
+:root { --accent: #6242c5; --line: #e4e2ea; --muted: #696778; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-columns: clamp(280px, 25%, 350px) 1fr; color: #252236; font: 15px "Segoe UI", sans-serif; }
+svg:not(.logo) { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+button, input, textarea { font: inherit; color: inherit; border: 0; background: none; min-width: 0; padding: 0; }
+button { cursor: pointer; font-weight: 600; border-radius: 9px; }
+button:disabled { cursor: default; opacity: .55; }
+button:focus-visible, .search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:hover:enabled { background: #ebe8f5; }
+.primary { background: var(--accent); color: white; font-size: 14px; padding: 10px 20px; }
+.primary:hover:enabled { background: #5233ac; }
+aside, main, article { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+aside { background: #f7f7fb; border-right: 1px solid var(--line); padding: 0 20px; }
+header, .toolbar, .search, #new, h2, footer { display: flex; align-items: center; gap: 10px; }
+header { font-weight: 700; font-size: 24px; letter-spacing: -1px; padding: 24px 0 29px; }
+.logo { width: 36px; height: 36px; color: var(--accent); }
+#new { justify-content: center; gap: 7px; }
+#new span { font: 22px/22px Arial, sans-serif; }
+.search { background: white; border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; color: var(--muted); margin-top: 12px; }
+.search input { flex: 1; outline: none; color: #242030; font-size: 14px; }
+h2 { justify-content: space-between; font-size: 12px; text-transform: uppercase; letter-spacing: 1.3px; color: var(--muted); margin: 29px 4px 12px; }
+#count { font-variant-numeric: tabular-nums; }
+nav { overflow-y: auto; margin: 0 -5px; padding: 4px; }
+nav button { width: 100%; text-align: left; display: block; padding: 14px; margin-bottom: 5px; }
+nav strong, nav span { white-space: nowrap; overflow: hidden; display: block; text-overflow: ellipsis; }
+nav strong { font-weight: 600; }
+nav span, nav p { font-weight: 400; font-size: 13px; color: var(--muted); margin-top: 6px; }
+nav [aria-current=true] { background: #eae5fc; color: #492da0; }
+#sample { color: var(--accent); font-size: 14px; padding: 9px; border: 1px dashed #c6bde6; margin-bottom: 12px; }
+section { margin-top: auto; padding: 17px 4px 21px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); line-height: 1.6; }
+section strong { display: block; font-size: 13px; color: #444054; }
+section strong::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #c47b1c; margin-right: 8px; display: inline-block; }
+.toolbar { padding: 0 32px; border-bottom: 1px solid var(--line); min-height: 75px; font-size: 14px; color: var(--muted); }
+#status { margin-right: auto; }
+#delete { padding: 9px; line-height: 0; }
+#delete:hover { color: #ab1d35; background: #fff2f3; }
+#error { padding: 12px 5%; background: #fff0ef; color: #931d2c; }
+article { flex: 1; width: min(84%, 800px); margin: clamp(32px, 8vh, 88px) auto 0; }
+#title { font-size: clamp(30px, 3.2vw, 46px); font-weight: 650; letter-spacing: -.035em; border-bottom: 1px solid var(--line); padding-bottom: 20px; }
+#title::placeholder { color: #a09eae; }
+#body { flex: 1; resize: none; font-size: 18px; line-height: 1.8; margin: 24px 0; }
+#body:focus, #title:focus { outline: none; }
+#title:focus { border-color: #b4a7ed; }
+footer { border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; justify-content: space-between; padding: 19px 0; }
+kbd { font: inherit; border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
+.mobile { display: none; font-size: 21px; padding: 4px; }
+@media (max-width: 700px) {
+  body { display: block; }
+  aside { display: none; }
+  main, aside { height: 100%; }
+  body.library aside { display: flex; }
+  body.library main { display: none; }
+  .mobile { display: block; }
+  #close { margin-left: auto; }
+  .toolbar { padding: 0 12px; gap: 6px; min-height: 62px; font-size: 13px; }
+  .toolbar > svg, footer span:last-child { display: none; }
+  #save { padding: 10px 12px; }
+  article { width: 89%; }
+  .search input { font-size: 16px; }
+}

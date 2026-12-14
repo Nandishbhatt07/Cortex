@@ -21,9 +21,21 @@ Keep commits small enough to explain in a review. For a significant design decis
 
 For benchmarks, keep the script, dataset or generator, query set, commit, environment, warm-up, concurrency and run count together. Record failures alongside results. For search, track both how often a relevant result appears in the top five and the time within which 95% of requests finish.
 
+### Decision 001 · Keep the first notes store in memory
+
+For milestone 1, one Python process owns the notes. This lets us test the same note rules directly in Python and later through FastAPI. A JSON file would survive restarts but would also require decisions about interrupted writes and concurrent edits. PostgreSQL would handle durability and shared access, at the cost of database setup and migrations before we have tested the note contract.
+
+The local demo can lose all notes on restart, and two workers would see different data. Use synthetic data and one worker. Move to PostgreSQL in milestone 2 before promising persistence or serving multiple users.
+
+### Decision 002 · Give the local API a small browser demo
+
+Serve a plain HTML, CSS and JavaScript editor from FastAPI so the first build can be tried without a separate frontend toolchain. The API docs alone support testing individual requests but are awkward for editing notes. The editor loads every note and filters text in the browser. This is only for small demo collections. Keep Next.js in milestone 3 and benchmark ranked database search in milestone 4.
+
 ## Progress log
 
 | Date | State | Evidence |
 | --- | --- | --- |
 | 2026-12-13 | Planning complete | Local repository initialized. Roadmap and [first assignment](01-notes.md) prepared. |
 | 2026-12-13 | Milestone 1 open | Awaiting the first design and Python tests. No product milestone has passed review yet. |
+| 2026-12-14 | Milestone 1 in progress | Ran two starter tests on Python 3.16.0a2. Unknown-ID lookup passed. The create/read test reached the intentional `NotImplementedError`. This was the starting point for the [local demo](../README.md#try-the-demo). |
+| 2026-12-14 | Local build verified, milestone 1 open | Store and FastAPI tests passed locally with Python 3.13.18. Verified saving, editing, refreshing, blank-title handling and filtering in the browser. The GitHub Actions workflow has no remote run yet. The student walkthrough is deferred until after building. |

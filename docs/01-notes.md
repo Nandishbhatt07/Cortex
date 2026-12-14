@@ -10,21 +10,19 @@ Suppose you save two notes called “Operating systems”. You edit the second t
 
 **A contract** describes what callers can observe. A caller needs to know what creation returns, what happens for an unknown ID and whether it can accidentally change saved data by modifying a returned object. Decide these behaviors before choosing how to store notes.
 
-## Design before coding
+## After the demo
 
-Write a short design here or bring it to the review in chat.
+Open [notes.py](../notes.py) alongside [test_notes.py](../test_notes.py). The store uses an integer counter and a dictionary keyed by ID. Each store owns its own state. The frozen dataclass prevents ordinary field assignments, so a caller can safely read the stored note with its current integer and string fields.
 
-1. Sketch the note fields and the two operation signatures, including return types and failure behavior.
-2. Compare a list and a dictionary for lookup by ID. Explain the expected time cost, memory trade-off and your choice.
-3. Decide how to generate IDs and how to prevent callers from changing saved data through a returned reference.
+Trace the first create/read test through the two methods. What must change in the store between those calls for the lookup to succeed?
 
 Start in one Python process with in-memory storage. This keeps the rules easy to test. Data disappears at restart and separate server processes would have separate copies. Those limitations motivate the database milestone. Use synthetic notes only.
 
-## Your implementation
+## First checkpoint
 
-From the repository root, create `notes.py` and `test_notes.py`. Use only Python's standard library, including `unittest`. Pick the representation and public interface yourself. Leave HTTP, files, databases and extra operations for subsequent assignments.
+[Run the local demo](../README.md#try-the-demo). The create/read test now passes. It checks the note retrieved using the returned ID so creation cannot pass just by constructing an object without saving it.
 
-Write one failing test for the first row, implement just enough to pass it, then repeat. A test should check the public behavior without inspecting the underlying storage. Give each test fresh state.
+## Tested behavior
 
 | Scenario | Observable outcome |
 | --- | --- |
@@ -35,16 +33,28 @@ Write one failing test for the first row, implement just enough to pass it, then
 | Read an unknown ID | The documented missing-note result occurs. No note is created. |
 | Attempt to change a returned note outside the store | The change is blocked or a fresh read still returns the original content. |
 
-After creating the test file, run the following from the repository root in PowerShell. The local Python 3.16 alpha is enough for this exercise. On another machine, use the command for your installed Python 3 interpreter. We will select a stable version before adding FastAPI.
+## API behavior
+
+Use [the interactive docs](http://127.0.0.1:8010/docs) while the server is running. Both writes require a title of at most 200 characters and a body of at most 100,000 characters. A body may be empty. Invalid input returns 422.
+
+| Request | Success | Missing ID |
+| --- | --- | --- |
+| POST /api/notes | 201 with the note and its Location header | N/A |
+| GET /api/notes | 200 with notes ordered by newest creation | N/A |
+| GET /api/notes/{id} | 200 with the note | 404 |
+| PUT /api/notes/{id} | 200 with the replacement under the same ID | 404 |
+| DELETE /api/notes/{id} | 204 with no body | 404 |
+
+Run both the store and API tests from the repository root.
 
 ```powershell
-python3.16 -m unittest -v test_notes
+uv run --locked python -m unittest -v
 ```
 
-## Review checkpoint
+## Review after building
 
-Bring your design, files and test output. If a test fails, include the smallest input that reproduces it, the expected and actual behavior, and your first hypothesis. Leave the failure visible so we can investigate together.
+- Why does a browser refresh keep saved notes while restarting the server clears them?
+- If creation succeeds but a later read returns missing, how would you distinguish a bad ID from a new store instance?
+- If two workers each receive one request, what could happen to the IDs and stored notes?
 
-Be ready to answer **“If creation succeeds but a later read returns missing, how would you distinguish a bad ID from a new store instance?”**
-
-After review, a possible commit subject is `feat(notes): create and retrieve notes by stable ID`.
+When investigating a failure, record your prediction, the smallest input that reproduces it, the actual result and your first hypothesis.
