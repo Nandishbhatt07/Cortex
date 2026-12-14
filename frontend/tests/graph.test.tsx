@@ -19,8 +19,8 @@ const a = {
 const b = { ...a, id: 2, title: "Field notes" };
 const c = { ...a, id: 3, title: "Example", source_url: "https://example.org/" };
 const spaces = [
-  { id: 1, name: "Research" },
-  { id: 2, name: "Personal" },
+  { id: 1, name: "Research", owner: "test", role: "owner" as const },
+  { id: 2, name: "Personal", owner: "test", role: "owner" as const },
 ];
 const user = { id: 5, username: "test", demo: false };
 const original = global.fetch;

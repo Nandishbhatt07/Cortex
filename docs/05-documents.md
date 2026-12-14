@@ -27,7 +27,7 @@ Initial imports with identical bytes reuse the existing job within a workspace, 
 
 ## API
 
-All routes require an authenticated session and workspace ownership. Paths below are relative to `/api/workspaces/{workspace_id}`.
+All reads require [workspace access](07-collaboration.md). Uploading or restoring requires an editor or owner. Paths below are relative to `/api/workspaces/{workspace_id}`.
 
 | Request | Result |
 | --- | --- |

@@ -18,10 +18,12 @@ import {
   Network,
   Plus,
   Search,
+  Users,
   X,
 } from "lucide-react";
 import {
   Account,
+  RequestError,
   api,
   collection,
   filterItems,
@@ -30,9 +32,11 @@ import {
   tagsOf,
   View,
   Workspace,
+  workspaceLabel,
 } from "./library";
 import { useSearch, SearchTools, Pagination } from "./search";
 import { ImportDialog } from "./documents";
+import { Sharing } from "./sharing";
 import { Connections, useLinks } from "./graph";
 import { Editor } from "./editor";
 import { Brand, Loading, Modal, TopicArt } from "./shared";
@@ -50,11 +54,48 @@ type Props = { user: Account; initialSpaces: Workspace[]; onExit: () => void };
 export function Dashboard({ user, initialSpaces, onExit }: Props) {
   const [spaces, setSpaces] = useState(initialSpaces);
   const [space, setSpace] = useState(initialSpaces[0]);
+  const [sharing, setSharing] = useState(false);
   const [modal, setModal] = useState(false);
   const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null);
   const [drawer, setDrawer] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (space.role === "owner") return;
+    let active = true,
+      checking = false;
+    async function refresh() {
+      if (checking) return;
+      checking = true;
+      try {
+        const available = await api<Workspace[]>("/api/workspaces");
+        if (!active) return;
+        const current = available.find((w) => w.id === space.id);
+        if (!current || current.role !== space.role) {
+          setSharing(false);
+          setSpaces(available);
+          setSpace(current ?? available[0]);
+          setError(
+            current
+              ? "Your role changed to " + current.role + "."
+              : "You no longer have access to that workspace.",
+          );
+        }
+      } catch (e) {
+        if (active && e instanceof RequestError && e.status === 401) onExit();
+      } finally {
+        checking = false;
+      }
+    }
+    const timer = setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [space.id, space.role, onExit]);
 
   async function signOut() {
     if (user.demo && !confirm("Sign out and end access to this sample library?")) return;
@@ -82,20 +123,23 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
         <Brand />
         <div className="workspace">
           <b>{space.name[0].toUpperCase()}</b>
-          <span title={space.name}>{space.name}</span>
+          <span title={workspaceLabel(space)}>{space.name}</span>
           <ChevronDown />
           <select
             aria-label="Workspace"
             value={space.id}
             onChange={(e) => {
               if (e.target.value === "new") setModal(true);
-              else setSpace(spaces.find((w) => w.id === Number(e.target.value))!);
+              else {
+                setError("");
+                setSpace(spaces.find((w) => w.id === Number(e.target.value))!);
+              }
               setDrawer(false);
             }}
           >
             {spaces.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.name}
+                {workspaceLabel(w)}
               </option>
             ))}
             <option value="new">＋ New workspace</option>
@@ -111,6 +155,21 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
           <FolderPlus />
           New workspace
         </button>
+        <button
+          className="space-add shareButton"
+          onClick={() => {
+            setSharing(true);
+            setDrawer(false);
+          }}
+        >
+          <Users />
+          Sharing &amp; invitations
+        </button>
+        {space.role !== "owner" && (
+          <small className="sharedRole">
+            {space.role} · {space.owner}
+          </small>
+        )}
         <div id="navigation" ref={setSidebar} />
         <div className="profile">
           <b>{user.demo ? "D" : user.username[0].toUpperCase()}</b>
@@ -133,12 +192,25 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
         {error && <p role="alert">{error}</p>}
         <LibraryView
           sidebar={sidebar}
-          key={space.id}
+          key={space.id + "-" + space.role}
           space={space}
           showMenu={() => setDrawer(true)}
           hideMenu={() => setDrawer(false)}
         />
       </main>
+      {sharing && (
+        <Sharing
+          user={user}
+          space={space}
+          close={() => setSharing(false)}
+          joined={(available, id) => {
+            setSpaces(available);
+            setSpace(available.find((w) => w.id === id) ?? available[0]);
+            setSharing(false);
+            setError("");
+          }}
+        />
+      )}
       {modal && (
         <CreateWorkspace
           close={() => setModal(false)}
@@ -197,6 +269,7 @@ function LibraryView({
   showMenu: () => void;
   hideMenu: () => void;
 }) {
+  const readOnly = space.role === "viewer";
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -363,23 +436,33 @@ function LibraryView({
           />
           <kbd>Ctrl K</kbd>
         </label>
-        <button
-          className="outline importButton"
-          aria-label="Import document"
-          title="Import document"
-          disabled={loading || !!error || !!background}
-          onClick={() => {
-            setNotice("");
-            setTarget(null);
-          }}
-        >
-          <FileUp />
-          <span>Import</span>
-        </button>
-        <button className="primary" disabled={loading || !!error} onClick={() => setEditor(null)}>
-          <Plus />
-          Add item
-        </button>
+        {readOnly ? (
+          <span className="viewerLabel">View only</span>
+        ) : (
+          <>
+            <button
+              className="outline importButton"
+              aria-label="Import document"
+              title="Import document"
+              disabled={loading || !!error || !!background}
+              onClick={() => {
+                setNotice("");
+                setTarget(null);
+              }}
+            >
+              <FileUp />
+              <span>Import</span>
+            </button>
+            <button
+              className="primary"
+              disabled={loading || !!error}
+              onClick={() => setEditor(null)}
+            >
+              <Plus />
+              Add item
+            </button>
+          </>
+        )}
       </header>
       {(notice || background) && (
         <div className="notice" role="status">
@@ -500,6 +583,8 @@ function LibraryView({
                 <button className="text" onClick={() => select("Library", "", true)}>
                   Clear filters
                 </button>
+              ) : readOnly ? (
+                <p>This workspace is read-only.</p>
               ) : view === "Documents" ? (
                 <button className="text" disabled={!!background} onClick={() => setTarget(null)}>
                   <FileUp />
@@ -514,6 +599,7 @@ function LibraryView({
             </div>
           ) : view === "Connections" ? (
             <Connections
+              readOnly={readOnly}
               links={graph}
               clear={() => select("Connections", "", true)}
               rows={filtered}
@@ -560,6 +646,7 @@ function LibraryView({
       )}
       {editor !== undefined && (
         <Editor
+          readOnly={readOnly}
           key={editor?.id ?? "new"}
           links={graph}
           item={editor}

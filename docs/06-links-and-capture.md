@@ -25,7 +25,7 @@ The popup requests only `activeTab`. It reads the title and URL after the user o
 
 ## API and failure cases
 
-All routes require an authenticated workspace owner. Paths are relative to `/api/workspaces/{workspace_id}`.
+All members can read links. Owners and editors can [change links and capture bookmarks](07-collaboration.md). Paths are relative to `/api/workspaces/{workspace_id}`.
 
 | Request | Behavior |
 | --- | --- |

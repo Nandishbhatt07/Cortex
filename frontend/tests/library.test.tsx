@@ -88,8 +88,8 @@ const dashboard = (
   <Dashboard
     user={{ id: 1, username: "test", demo: false }}
     initialSpaces={[
-      { id: 1, name: "Research" },
-      { id: 2, name: "Reading" },
+      { id: 1, name: "Research", owner: "test", role: "owner" as const },
+      { id: 2, name: "Reading", owner: "test", role: "owner" as const },
     ]}
     onExit={() => {}}
   />

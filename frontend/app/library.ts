@@ -1,5 +1,15 @@
 export type Account = { id: number; username: string; demo: boolean };
-export type Workspace = { id: number; name: string };
+export type Workspace = {
+  id: number;
+  name: string;
+  owner: string;
+  role: "owner" | "editor" | "viewer";
+};
+export function workspaceLabel(space: Workspace) {
+  return space.role === "owner"
+    ? space.name
+    : space.name + " · " + space.owner + " (" + space.role + ")";
+}
 export type Content = { title: string; body: string; source_url: string | null; tags: string[] };
 export type Item = Content & {
   id: number;

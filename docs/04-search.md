@@ -16,7 +16,7 @@ The browser waits 240 ms after a change before searching. Changing the term, tag
 
 ## API and ranking
 
-Send a signed-in POST request to `/api/workspaces/{workspace_id}/search`. A JSON body keeps search text out of ordinary request URLs. The same owner check as note reads runs before the search. A missing session gets 401 and an unknown or inaccessible workspace gets 404.
+Send a signed-in POST request to `/api/workspaces/{workspace_id}/search`. A JSON body keeps search text out of ordinary request URLs. The same [workspace access check](07-collaboration.md) as note reads runs before the search. A missing session gets 401 and an unknown or inaccessible workspace gets 404.
 
 ```json
 {
@@ -60,6 +60,6 @@ The library still loads all workspace items for browsing, tag counts and connect
 ## Review after building
 
 - Why can a GIN index identify candidate rows while PostgreSQL still needs to score matches?
-- Why must workspace ownership be checked even if an item never appears in navigation?
+- Why must workspace access be checked even if an item never appears in navigation?
 - Which part of the benchmark would change if we measured from the last keystroke to a rendered card?
 - Why should the next relevance experiment use a new query set?

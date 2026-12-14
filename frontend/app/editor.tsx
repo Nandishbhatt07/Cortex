@@ -6,6 +6,7 @@ import { ItemLinks, Links } from "./graph";
 import { Modal } from "./shared";
 
 type Props = {
+  readOnly?: boolean;
   links?: Links;
   space: number;
   items: Item[];
@@ -19,6 +20,7 @@ type Props = {
 };
 
 export function Editor({
+  readOnly = false,
   links,
   space,
   items,
@@ -111,7 +113,40 @@ export function Editor({
   }
 
   if (history && item)
-    return <VersionHistory item={item} back={() => setHistory(false)} restored={commit} />;
+    return (
+      <VersionHistory
+        item={item}
+        back={() => setHistory(false)}
+        restored={readOnly ? undefined : commit}
+      />
+    );
+  if (readOnly && item)
+    return (
+      <Modal title="View item" close={close}>
+        <section className="reader">
+          <h2>{item.title}</h2>
+          {item.filename && (
+            <a className="source" href={path + "/file"} download>
+              <Download />
+              {item.filename}
+            </a>
+          )}
+          {item.source_url && (
+            <a className="source" href={item.source_url} target="_blank" rel="noopener noreferrer">
+              <Link2 />
+              {item.source_url}
+            </a>
+          )}
+          <div>{item.tags.map((tag) => "#" + tag).join("  ")}</div>
+          <p>{item.body}</p>
+          <button className="text historyButton" onClick={() => setHistory(true)}>
+            <History />
+            Version history
+          </button>
+          {links && <ItemLinks readOnly links={links} focus={item} items={items} follow={follow} />}
+        </section>
+      </Modal>
+    );
   return (
     <Modal
       title={

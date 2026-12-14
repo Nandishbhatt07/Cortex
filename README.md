@@ -1,6 +1,6 @@
 # Cortex
 
-Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs with PostgreSQL full-text ranking. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
+Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs with PostgreSQL full-text ranking. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
 
 **Local development only.** Run on loopback with synthetic data. Accounts control HTTP access. Anyone with access to the database or the local credentials can read the underlying notes. There is no account recovery, login throttling, or production deployment yet.
 
@@ -55,7 +55,8 @@ Open [Cortex](http://127.0.0.1:8030/) or the [interactive API](http://127.0.0.1:
 4. Search for `graphs OR databases`. Combine **Bookmarks** and **#graphs**, then clear the search. Try `"graph traversal"` for a phrase match.
 5. Choose **Import** to add a trusted text-based PDF, UTF-8 text file or Markdown file up to 5 MiB. Search for a phrase from the document. Open the item and choose **Upload new version**, then use **Version history** to restore the original. [Try the two-file demo](docs/05-documents.md).
 6. Try the [browser extension and bookmark review](docs/06-links-and-capture.md#save-a-page-from-chrome-or-edge). Repeat a capture to see how Cortex handles duplicate URLs.
-7. Restart the web app and reload the page. Verify that your saved item is still there.
+7. On a registered local account, use **Sharing & invitations** in the sidebar to invite another local username. See the [two-account walkthrough and permission matrix](docs/07-collaboration.md).
+8. Restart the web app and reload the page. Verify that your saved item is still there.
 
 Demo sessions are temporary. Signing out ends access to that sample library. Demo accounts older than a day are removed on a subsequent sign-in or session creation. To keep a library, sign out and choose **Create a local account**. Use 3–32 letters, numbers or underscores for the username and 12–128 characters for the password. Registered accounts retain their workspaces after sign-out. Sessions expire after 24 hours.
 
@@ -76,6 +77,7 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 ## Project guide
 
 - [Roadmap and engineering decisions](docs/roadmap.md)
+- [Workspace collaboration and access control](docs/07-collaboration.md)
 - [Knowledge graph, backlinks and browser capture](docs/06-links-and-capture.md)
 - [Document processing, downloads and history](docs/05-documents.md)
 - [Ranked search, API and benchmark](docs/04-search.md)
@@ -83,4 +85,4 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 - [Private workspaces and review questions](docs/02-workspaces.md)
 - [Original note exercise](docs/01-notes.md)
 
-The browser still loads the active workspace for browsing. Search queries use the PostgreSQL index and return ranked pages. Run `uv run --locked python benchmark_search.py` to repeat the synthetic search benchmark. The local worker starts automatically with FastAPI and uses PostgreSQL for its queue. Collaboration, semantic search and grounded answers remain on the roadmap.
+The browser still loads the active workspace for browsing. Search queries use the PostgreSQL index and return ranked pages. Run `uv run --locked python benchmark_search.py` to repeat the synthetic search benchmark. The local worker starts automatically with FastAPI and uses PostgreSQL for its queue. Semantic search and grounded answers remain on the roadmap.

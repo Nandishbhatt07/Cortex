@@ -67,6 +67,12 @@ Use a single row per directed link. Composite foreign keys enforce workspace mem
 
 The extension requests temporary access to the active tab. It passes the page title and URL to Cortex in a fragment. The app clears the fragment, then lets the user choose a workspace and review the details before saving. Direct API submission from the popup would require handling cross-origin authentication. The review flow costs an extra click and is tied to the local app address. Never use it with sensitive URLs. During capture, the API checks the workspace for an existing normalized URL under a row lock to protect against simultaneous retries.
 
+### Decision 010 · Authorize collaboration through workspace membership
+
+Keep one owner on the workspace. An invitation addresses one registered account and has a unique ID and seven-day expiry. Acceptance activates its viewer or editor grant. A new invitation receives a fresh ID, so an old acceptance request cannot activate a later invitation. Public share links would be easier to forward and harder to bind to a specific recipient.
+
+The API checks a current grant for each read, content change or owner action. Storing the role in a long-lived session would make revocation dependent on cache invalidation. A shared lock on the grant orders requests against removal or downgrade. Permission changes cancel the affected editor's unpublished document jobs in the same transaction. The [permissions matrix](07-collaboration.md) documents the implications for downloads, prior versions and already delivered content.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -80,3 +86,4 @@ The extension requests temporary access to the active tab. It passes the page ti
 | 2026-12-14 | [Milestone 4](04-search.md) local demo verified, review open | 20 backend and 7 frontend tests passed. Verified phrase search, combined filters and exclusions in the browser. On 5,010 synthetic items, 11/12 intended matches were in the top five. Local API p95 was 227.86 ms. Student walkthrough and remote CI remain pending. |
 | 2026-12-14 | [Milestone 5](05-documents.md) local demo verified, review open | 25 backend and 11 frontend tests passed, including lease recovery, duplicate uploads, access isolation and an active search during processing. Verified PDF import, text replacement, preview and restore in the browser. Only the restored keyword matched after restore. Student walkthrough and remote CI remain pending. |
 | 2026-12-15 | [Milestone 6](06-links-and-capture.md) local graph and capture review verified, review open | 28 backend, 15 frontend and 2 simulated popup tests passed. Verified links between notes, a PDF and bookmarks, backlink navigation, desktop and narrow layouts and duplicate capture in the demo. Real toolbar installation, student walkthrough and remote CI remain pending. |
+| 2026-12-15 | [Milestone 7](07-collaboration.md) local demo verified, review open | 33 backend, 19 frontend and 2 popup tests passed. Verified an invitation, acceptance, viewer access, promotion, editing and removal in an isolated two-account browser demo. Revocation cleared the open item while the owner retained the edit. Verified the original demo graph after migration. Student walkthrough and remote CI remain pending. |

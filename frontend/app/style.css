@@ -1430,3 +1430,126 @@ aside {
 .capture textarea {
   overflow-wrap: anywhere;
 }
+
+.shareButton {
+  color: var(--purple);
+  font-weight: 600;
+}
+.shareButton:hover {
+  background: var(--pale);
+}
+.sharedRole {
+  padding: 3px 10px;
+  text-transform: capitalize;
+  overflow-wrap: anywhere;
+}
+.viewerLabel {
+  padding: 6px 10px;
+  background: var(--pale);
+  color: var(--purple);
+  border-radius: 9px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.sharing .shareHeading,
+.person,
+.shareTabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sharing .shareHeading {
+  margin: 20px 0 16px;
+  padding: 14px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.sharing .shareHeading div:last-child,
+.person div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sharing small {
+  display: block;
+}
+.shareTabs {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 9px;
+  gap: 5px;
+  margin-bottom: 14px;
+}
+.shareTabs button {
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shareTabs button[aria-pressed="true"] {
+  background: var(--pale);
+  color: var(--purple);
+}
+.shareTabs .icon {
+  margin-left: auto;
+}
+.sharing .row select {
+  margin: 0;
+}
+.sharing form small {
+  margin: 7px 0 20px;
+}
+.person {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.person select {
+  font-size: 13px;
+  padding: 6px 9px;
+}
+.person .text {
+  color: #ae3453;
+}
+.sharing [role="status"] {
+  color: #146c61;
+  margin: 10px 0;
+}
+.roles {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 13px;
+  margin-top: 18px;
+}
+.roles strong {
+  color: var(--ink);
+}
+.roles p + p {
+  margin-top: 7px;
+}
+.reader {
+  overflow-wrap: anywhere;
+}
+.reader h2 {
+  margin: 20px 0 12px;
+}
+.reader p {
+  white-space: pre-wrap;
+  color: var(--ink);
+  margin: 14px 0;
+}
+.reader > div {
+  color: var(--purple);
+  font-size: 13px;
+}
+@media (max-width: 460px) {
+  .shareTabs button {
+    padding: 7px;
+  }
+  .shareTabs button:not(.icon) svg {
+    display: none;
+  }
+  .person div {
+    min-width: 110px;
+  }
+}

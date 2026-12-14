@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Account, Workspace, api, message } from "./library";
+import { Account, Workspace, workspaceLabel, api, message } from "./library";
 import { Brand } from "./shared";
 
 export type Draft = { title: string; url: string };
@@ -39,7 +39,8 @@ export function CaptureReview({
   user: Account;
   done: (space?: number) => void;
 }) {
-  const [space, setSpace] = useState(spaces[0]);
+  const writable = spaces.filter((w) => w.role !== "viewer");
+  const [space, setSpace] = useState(writable[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<Saved>();
@@ -74,7 +75,7 @@ export function CaptureReview({
           <>
             <h1>{saved.created ? "Bookmark saved" : "Already saved"}</h1>
             <p>
-              <strong>{saved.title}</strong> is in {space.name}.{" "}
+              <strong>{saved.title}</strong> is in {workspaceLabel(space)}.{" "}
               {!saved.created && "Your existing bookmark is unchanged."}
             </p>
             <button className="primary" onClick={() => done(space.id)}>
@@ -94,11 +95,13 @@ export function CaptureReview({
                   Workspace
                   <select
                     value={space.id}
-                    onChange={(e) => setSpace(spaces.find((s) => s.id === Number(e.target.value))!)}
+                    onChange={(e) =>
+                      setSpace(writable.find((s) => s.id === Number(e.target.value))!)
+                    }
                   >
-                    {spaces.map((s) => (
+                    {writable.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name}
+                        {workspaceLabel(s)}
                       </option>
                     ))}
                   </select>

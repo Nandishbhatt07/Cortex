@@ -204,7 +204,7 @@ export function VersionHistory({
 }: {
   item: Item;
   back: () => void;
-  restored: (item: Item) => void;
+  restored?: (item: Item) => void;
 }) {
   const path = collection(item.workspace_id) + "/" + item.id;
   const [versions, setVersions] = useState<Summary[]>();
@@ -235,7 +235,7 @@ export function VersionHistory({
     setError("");
     const url = path + "/versions/" + id;
     try {
-      if (restore) restored(await api<Item>(url + "/restore", "POST"));
+      if (restore && restored) restored(await api<Item>(url + "/restore", "POST"));
       else setSelected(await api<Snapshot>(url));
     } catch (e) {
       setError(message(e));
@@ -257,7 +257,7 @@ export function VersionHistory({
         disabled={busy}
       >
         <ArrowLeft />
-        {selected ? "All versions" : "Back to editor"}
+        {selected ? "All versions" : "Back to item"}
       </button>
       {error && <p role="alert">{error}</p>}
       {selected ? (
@@ -273,10 +273,12 @@ export function VersionHistory({
           {selected.source_url && <p>{selected.source_url}</p>}
           <p>{selected.tags.map((t) => "#" + t).join("  ")}</p>
           <pre>{selected.body}</pre>
-          <button className="primary" disabled={busy} onClick={() => choose(selected.id, true)}>
-            <RotateCcw />
-            Restore version
-          </button>
+          {restored && (
+            <button className="primary" disabled={busy} onClick={() => choose(selected.id, true)}>
+              <RotateCcw />
+              Restore version
+            </button>
+          )}
         </div>
       ) : (
         <>

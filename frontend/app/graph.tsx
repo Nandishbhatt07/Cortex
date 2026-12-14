@@ -81,11 +81,13 @@ function Status({ links }: { links: Links }) {
 }
 
 export function ItemLinks({
+  readOnly = false,
   links,
   focus,
   items,
   follow,
 }: {
+  readOnly?: boolean;
   links: Links;
   focus: Item;
   items: Item[];
@@ -117,47 +119,54 @@ export function ItemLinks({
             {item.title}
             <ArrowUpRight />
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            className="icon danger"
-            aria-label={"Remove link to " + item.title}
-            onClick={() => change(item.id, false)}
-          >
-            <Unlink />
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              disabled={busy}
+              className="icon danger"
+              aria-label={"Remove link to " + item.title}
+              onClick={() => change(item.id, false)}
+            >
+              <Unlink />
+            </button>
+          )}
         </div>
       ))}
-      {choices.length > 0 ? (
-        <div className="linkPicker">
-          <select
-            aria-label="Link to item"
-            value={selected}
-            disabled={busy}
-            onChange={(e) => setSelected(e.target.value)}
-          >
-            <option value="">Choose an item to link…</option>
-            {choices.map((item) => (
-              <option value={item.id} key={item.id}>
-                {item.title} · #{item.id}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="outline"
-            disabled={busy || !selected}
-            onClick={() => change(Number(selected), true)}
-          >
-            <Link2 />
-            Link
-          </button>
-        </div>
-      ) : (
-        !outgoing.length && <small>Add another item to this workspace to link it.</small>
+      {!readOnly && (
+        <>
+          {" "}
+          {choices.length > 0 ? (
+            <div className="linkPicker">
+              <select
+                aria-label="Link to item"
+                value={selected}
+                disabled={busy}
+                onChange={(e) => setSelected(e.target.value)}
+              >
+                <option value="">Choose an item to link…</option>
+                {choices.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.title} · #{item.id}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="outline"
+                disabled={busy || !selected}
+                onClick={() => change(Number(selected), true)}
+              >
+                <Link2 />
+                Link
+              </button>
+            </div>
+          ) : (
+            !outgoing.length && <small>Add another item to this workspace to link it.</small>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <small>Link changes save immediately.</small>
+        </>
       )}
-      {error && <p role="alert">{error}</p>}
-      <small>Link changes save immediately.</small>
       <h3>Backlinks · {incoming.length}</h3>
       {incoming.map((item) => (
         <button key={item.id} className="text" type="button" onClick={() => follow(item)}>
@@ -239,12 +248,14 @@ function Wires({ count, incoming }: { count: number; incoming: boolean }) {
 }
 
 export function Connections({
+  readOnly = false,
   rows,
   all,
   edit,
   links,
   clear,
 }: {
+  readOnly?: boolean;
   rows: Item[];
   all: Item[];
   edit: (item: Item) => void;
@@ -281,10 +292,12 @@ export function Connections({
             ))}
           </select>
         </label>
-        <button className="outline" onClick={() => edit(focus)}>
-          <Link2 />
-          Manage links
-        </button>
+        {!readOnly && (
+          <button className="outline" onClick={() => edit(focus)}>
+            <Link2 />
+            Manage links
+          </button>
+        )}
       </div>
       <div className="mapCanvas">
         <Branch items={incoming} incoming visit={visit} />
@@ -309,8 +322,10 @@ export function Connections({
       </div>
       <p className="graphHint">
         {incoming.length + outgoing.length
-          ? "Choose a neighbor to follow the link. Open the center item to edit it."
-          : "Choose Manage links to connect this item to another one."}
+          ? "Choose a neighbor to follow the link. Open the center item to read it."
+          : readOnly
+            ? "This item has no links."
+            : "Choose Manage links to connect this item to another one."}
       </p>
       <h3>Related by shared tags</h3>
       <div className="suggestions">
