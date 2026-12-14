@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from auth import DB
 from models import Input, Note
-from notes import Space
+from permissions import Space
 
 router = APIRouter(prefix="/api/workspaces")
 

@@ -1,23 +1,22 @@
-from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Response
 
 from auth import DB, User
+from permissions import Space, Writable, required
 from models import Identifier, Note, NoteInput, WorkspaceInput
 
 router = APIRouter(prefix="/api/workspaces")
 
 
-def required(row):
-    if not row:
-        raise HTTPException(404, "Item or workspace not found.")
-    return row
-
-
 @router.get("")
 def list_spaces(db: DB, user: User):
-    return db.execute("SELECT id,name FROM workspaces WHERE owner_id=%s ORDER BY id",
-                      (user["id"],)).fetchall()
+    return db.execute("""
+        SELECT w.id, w.name, a.username AS owner,
+               CASE WHEN w.owner_id=%s THEN 'owner' ELSE m.role END AS role
+        FROM workspaces w JOIN accounts a ON a.id=w.owner_id
+        LEFT JOIN workspace_memberships m ON m.workspace_id=w.id AND m.account_id=%s
+        WHERE w.owner_id=%s OR m.accepted_at IS NOT NULL
+        ORDER BY (w.owner_id=%s) DESC, w.id
+    """, (user["id"],) * 4).fetchall()
 
 
 @router.post("", status_code=201)
@@ -28,16 +27,9 @@ def create_space(data: WorkspaceInput, db: DB, user: User):
     ).fetchone()
     if not row:
         raise HTTPException(409, "You already have a workspace with that name.")
-    return row
+    return {**row, "role": "owner", "owner": user["username"]}
 
 
-def owned_workspace(workspace_id: Identifier, user: User, db: DB):
-    row = db.execute("SELECT id FROM workspaces WHERE id=%s AND owner_id=%s",
-                     (workspace_id, user["id"])).fetchone()
-    return required(row)["id"]
-
-
-Space = Annotated[int, Depends(owned_workspace, scope="function")]
 collection = "/{workspace_id}/notes"
 item = collection + "/{note_id}"
 
@@ -51,7 +43,7 @@ def list_notes(space: Space, db: DB) -> list[Note]:
 
 
 @router.post(collection, status_code=201)
-def create_note(data: NoteInput, space: Space, response: Response, db: DB) -> Note:
+def create_note(data: NoteInput, space: Writable, response: Response, db: DB) -> Note:
     row = db.execute(
         """INSERT INTO notes (workspace_id,title,body,tags,source_url)
            VALUES (%s,%s,%s,%s,%s) RETURNING *""", (space, *data.params())
@@ -67,7 +59,7 @@ def read_note(note_id: Identifier, space: Space, db: DB) -> Note:
 
 
 @router.put(item)
-def update_note(note_id: Identifier, data: NoteInput, space: Space, db: DB) -> Note:
+def update_note(note_id: Identifier, data: NoteInput, space: Writable, db: DB) -> Note:
     if data.source_url and db.execute(
         "SELECT 1 FROM library_items WHERE id=%s AND workspace_id=%s AND filename IS NOT NULL",
         (note_id, space),
@@ -82,6 +74,6 @@ def update_note(note_id: Identifier, data: NoteInput, space: Space, db: DB) -> N
 
 
 @router.delete(item, status_code=204)
-def delete_note(note_id: Identifier, space: Space, db: DB):
+def delete_note(note_id: Identifier, space: Writable, db: DB):
     required(db.execute("DELETE FROM notes WHERE id=%s AND workspace_id=%s RETURNING id",
                         (note_id, space)).fetchone())

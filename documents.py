@@ -7,9 +7,10 @@ from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
-from auth import DB
+from auth import DB, User
 from models import Identifier, Note
-from notes import Space, item, read_note, required
+from notes import item, read_note
+from permissions import Space, Writable, required
 
 router = APIRouter(prefix="/api/workspaces")
 jobs = "/{workspace_id}/documents"
@@ -36,7 +37,7 @@ async def read_upload(request: Request, x_filename: Annotated[str, Header()]):
 
 
 @router.post(jobs, status_code=202)
-def upload(space: Space, db: DB, file: Annotated[tuple, Depends(read_upload)],
+def upload(space: Writable, db: DB, user: User, file: Annotated[tuple, Depends(read_upload)],
            replace: Identifier | None = None):
     filename, data = file
     digest = hashlib.sha256(data).digest()
@@ -50,9 +51,9 @@ def upload(space: Space, db: DB, file: Annotated[tuple, Depends(read_upload)],
             raise HTTPException(409, "That file is already the current version.")
         base = current["updated_at"]
     job = db.execute(f"""
-        INSERT INTO document_jobs(workspace_id,filename,digest,payload,note_id,base_time)
-        VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING {STATUS}
-    """, (space, filename, digest, data, replace, base)).fetchone()
+        INSERT INTO document_jobs(workspace_id,filename,digest,payload,note_id,base_time,submitted_by)
+        VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING {STATUS}
+    """, (space, filename, digest, data, replace, base, user['id'])).fetchone()
     if job:
         return job
     # A repeat submission of the same bytes reuses the first import.
@@ -117,7 +118,7 @@ def snapshot(note_id: Identifier, version: Identifier, space: Space, db: DB):
 
 
 @router.post(versions + "/{version}/restore")
-def restore(note_id: Identifier, version: Identifier, space: Space, db: DB) -> Note:
+def restore(note_id: Identifier, version: Identifier, space: Writable, db: DB) -> Note:
     restored = required(db.execute("""
         UPDATE notes n SET title=v.title,body=v.body,tags=v.tags,source_url=v.source_url,
                            updated_at=clock_timestamp()

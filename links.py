@@ -4,7 +4,8 @@ from pydantic import HttpUrl
 
 from auth import DB
 from models import Identifier, NoteInput
-from notes import Space, create_note, item
+from notes import create_note, item
+from permissions import Space, Writable
 
 router = APIRouter(prefix="/api/workspaces")
 edge = item + "/links/{target_id}"
@@ -18,7 +19,7 @@ def list_links(space: Space, db: DB):
 
 
 @router.put(edge, status_code=204)
-def link(note_id: Identifier, target_id: Identifier, space: Space, db: DB):
+def link(note_id: Identifier, target_id: Identifier, space: Writable, db: DB):
     if note_id == target_id:
         raise HTTPException(422, "Choose a different item.")
     # Lock both endpoints through insertion to serialize against concurrent deletion.
@@ -31,7 +32,7 @@ def link(note_id: Identifier, target_id: Identifier, space: Space, db: DB):
 
 
 @router.delete(edge, status_code=204)
-def unlink(note_id: Identifier, target_id: Identifier, space: Space, db: DB):
+def unlink(note_id: Identifier, target_id: Identifier, space: Writable, db: DB):
     db.execute("""DELETE FROM item_links
                   WHERE workspace_id=%s AND source_id=%s AND target_id=%s""",
                (space, note_id, target_id))
@@ -42,7 +43,7 @@ class Capture(NoteInput):
 
 
 @router.post("/{workspace_id}/captures", status_code=201)
-def capture(data: Capture, space: Space, response: Response, db: DB):
+def capture(data: Capture, space: Writable, response: Response, db: DB):
     # Serialize capture requests for this workspace without restricting ordinary bookmarks.
     db.execute("SELECT id FROM workspaces WHERE id=%s FOR UPDATE", (space,))
     existing = db.execute("""SELECT id, title FROM notes WHERE workspace_id=%s AND source_url=%s

@@ -18,6 +18,7 @@ import links
 import worker
 import notes
 import search
+import sharing
 from database import database_url, migrate
 
 WEB = Path(__file__).with_name("web")
@@ -55,7 +56,7 @@ def create_app(url=None, *, run_worker=False):
             stop.set()
             await asyncio.to_thread(thread.join, 30)
 
-    app = FastAPI(title="Cortex", version="0.6.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.7.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
@@ -84,7 +85,7 @@ def create_app(url=None, *, run_worker=False):
         location = exc.errors()[0]["loc"]
         field = location[1] if len(location) > 1 else "request"
         if field not in {"username", "password", "source_url", "title", "tags", "name", "body",
-                         "q", "tag", "kind", "sort", "limit", "offset"}:
+                         "role", "q", "tag", "kind", "sort", "limit", "offset"}:
             field = "request"
         return JSONResponse({"detail": f"Check the {field} field."}, status_code=422)
 
@@ -97,6 +98,7 @@ def create_app(url=None, *, run_worker=False):
     app.include_router(search.router)
     app.include_router(documents.router)
     app.include_router(links.router)
+    app.include_router(sharing.router)
     app.mount("/static", StaticFiles(directory=WEB), name="static")
     return app
 

@@ -403,3 +403,137 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(self.a.post(f"{SPACES}/{space}/captures", json=data).status_code, 201)
         self.a.delete(saved.headers["Location"])
         self.assertEqual(self.a.post(path, json=data).status_code, 201)
+
+    @property
+    def base(self):
+        return self.path.removesuffix("/notes")
+
+    def invitation(self, role="viewer"):
+        guest = self.client()
+        creds, _ = self.register(guest)
+        result = self.a.post(self.base + "/members",
+                             json={"username": creds["username"].upper(), "role": role})
+        self.assertEqual(result.status_code, 201, result.text)
+        invite_id = result.json()["id"]
+        return guest, f"/api/invitations/{invite_id}", f"{self.base}/members/{invite_id}"
+
+    def test_invitation_bound_to_recipient_and_workspace(self):
+        guest, invite, membership = self.invitation()
+        third = self.client()
+        self.register(third)
+        self.assertEqual(guest.get(self.path).status_code, 404)
+        self.assertEqual(len(guest.get(SPACES).json()), 1)
+        self.assertEqual(guest.get("/api/invitations").json()[0]["role"], "viewer")
+        self.assertEqual(third.post(invite + "/accept").status_code, 404)
+        self.assertEqual(third.delete(invite).status_code, 404)
+        self.assertEqual(self.a.put(membership, json={"role": "editor"}).status_code, 404)
+        self.assertEqual(guest.delete(invite).status_code, 204)
+        self.assertEqual(guest.post(invite + "/accept").status_code, 404)
+        guest, invite, membership = self.invitation()
+        self.assertEqual(self.a.delete(membership).status_code, 204)
+        self.assertEqual(guest.post(invite + "/accept").status_code, 404)
+        for username, role, status in [(self.creds["username"], "viewer", 422),
+                                       ("unknown_person", "editor", 404),
+                                       ("unknown_person", "owner", 422)]:
+            result = self.a.post(self.base + "/members", json={"username": username, "role": role})
+            self.assertEqual(result.status_code, status)
+
+    def test_expired_invitation_requires_a_fresh_id(self):
+        guest, invite, membership = self.invitation()
+        path = self.base + "/members"
+        name = self.a.get(path).json()[0]["username"]
+        data = {"username": name, "role": "editor"}
+        self.assertEqual(self.a.post(path, json=data).status_code, 409)
+        with connect(self.url) as db:
+            db.execute("UPDATE workspace_memberships SET expires_at=now() WHERE id=%s",
+                       (int(membership.split("/")[-1]),))
+        self.assertEqual(guest.get("/api/invitations").json(), [])
+        self.assertEqual(guest.post(invite + "/accept").status_code, 404)
+        self.assertEqual(self.a.post(path, json=data).status_code, 201)
+        self.assertEqual(guest.post(invite + "/accept").status_code, 404)
+        self.assertEqual(guest.get(self.path).status_code, 404)
+
+    def test_collaboration_permissions_and_live_revocation(self):
+        guest, invite, membership = self.invitation()
+        job = self.finish(self.upload(b"Archived finding"))
+        doc = self.path + "/" + str(job["note_id"])
+        self.a.put(doc, json={"title": "Report", "body": "Current finding"})
+        version = doc + "/versions/" + str(self.a.get(doc + "/versions").json()[0]["id"])
+        item = self.create()
+        edge = item + "/links/" + str(job["note_id"])
+        self.a.put(edge)
+        self.assertEqual(guest.post(invite + "/accept").status_code, 200)
+        self.assertEqual(guest.post(invite + "/accept").status_code, 404)
+        self.assertEqual(guest.delete(invite).status_code, 404)
+        self.assertEqual(guest.get(SPACES).json()[-1]["role"], "viewer")
+        self.assertEqual(guest.get("/api/invitations").json(), [])
+        reads = [self.path, item, doc + "/file", doc + "/versions", version,
+                 doc + "/file?version=" + version.split("/")[-1], self.base + "/links",
+                 self.imports, self.imports + "/" + str(job["id"])]
+        for url in reads:
+            self.assertEqual(guest.get(url).status_code, 200, url)
+        search = self.base + "/search"
+        self.assertEqual(guest.post(search, json={"q": "finding"}).json()["hits"][0]["title"], "Report")
+        capture = self.base + "/captures"
+        bookmark = {**NOTE, "source_url": "https://example.org/"}
+        upload = {"content": b"Guest notes", "headers": {"X-Filename": "guest.txt"}}
+        writes = [("POST", self.path, {"json": NOTE}), ("PUT", item, {"json": NOTE}),
+                  ("PUT", edge, {}), ("DELETE", edge, {}), ("POST", capture, {"json": bookmark}),
+                  ("POST", self.imports, upload), ("POST", version + "/restore", {}),
+                  ("DELETE", item, {})]
+        for method, url, args in writes:
+            self.assertEqual(guest.request(method, url, **args).status_code, 403, url)
+        self.assertEqual(self.a.put(membership, json={"role": "editor"}).status_code, 204)
+        self.assertEqual(guest.get(SPACES).json()[-1]["role"], "editor")
+        self.assertEqual(guest.get(self.base + "/members").status_code, 403)
+        self.assertEqual(guest.delete(membership).status_code, 403)
+        self.assertEqual(guest.put(membership, json={"role": "viewer"}).status_code, 403)
+        self.assertEqual(guest.post(self.base + "/members", json={
+            "username": "another", "role": "editor"}).status_code, 403)
+        for method, url, args in writes:
+            response = guest.request(method, url, **args)
+            self.assertTrue(response.is_success, (url, response.text))
+            if url == self.imports:
+                self.assertEqual(self.finish(response)["state"], "ready")
+        self.assertEqual(self.a.get(doc).json()["body"], "Archived finding")
+        another = self.a.post(SPACES, json={"name": "Other"}).json()["id"]
+        wrong_path = membership.replace(self.base, f"{SPACES}/{another}")
+        self.assertEqual(self.a.delete(wrong_path).status_code, 404)
+        self.assertEqual(self.a.delete(membership).status_code, 204)
+        self.assertEqual(len(guest.get(SPACES).json()), 1)
+        for url in reads:
+            self.assertEqual(guest.get(url).status_code, 404, url)
+        self.assertEqual(guest.post(search, json={"q": "finding"}).status_code, 404)
+        for method, url, args in writes:
+            self.assertEqual(guest.request(method, url, **args).status_code, 404, url)
+        self.assertEqual(self.a.get(doc + "/file").content, b"Archived finding")
+
+    def test_downgrade_and_revocation_cancel_unpublished_imports(self):
+        guest, invite, membership = self.invitation("editor")
+        guest.post(invite + "/accept")
+        for downgrade in (True, False):
+            for content in [b"processing", b"queued"]:
+                result = guest.post(self.imports, content=content, headers={"X-Filename": "draft.md"})
+                self.assertEqual(result.status_code, 202)
+            with connect(self.url) as db:
+                claim = worker.claim(db)
+            if downgrade:
+                self.assertEqual(self.a.put(membership, json={"role": "viewer"}).status_code, 204)
+                self.assertEqual(guest.post(self.path, json=NOTE).status_code, 403)
+                self.a.put(membership, json={"role": "editor"})
+            else:
+                self.a.delete(membership)
+            with connect(self.url) as db:
+                worker.publish(db, claim, "late result")
+                self.assertIsNone(worker.claim(db))
+            self.assertEqual(self.a.get(self.path).json(), [])
+            self.assertTrue(all(j["state"] == "failed" for j in self.a.get(self.imports).json()))
+
+    def test_demo_cannot_share(self):
+        guest = self.client()
+        guest.post(AUTH + "demo")
+        space = guest.get(SPACES).json()[0]["id"]
+        result = guest.post(f"{SPACES}/{space}/members",
+                            json={"username": self.creds["username"], "role": "viewer"})
+        self.assertEqual(result.status_code, 403)
+        self.assertEqual(self.a.get("/api/invitations").json(), [])
