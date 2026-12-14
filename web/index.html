@@ -3,55 +3,116 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cortex · Notes</title>
+  <link rel="icon" href="/static/mark.svg">
+  <title>Cortex · Knowledge library</title>
   <link rel="stylesheet" href="/static/style.css">
   <script defer src="/static/editor.js"></script>
 </head>
 <body>
-  <aside id="library">
-    <header>
-      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
-        <g fill="none" stroke="currentColor" stroke-width="3.4">
-          <ellipse id="loop" cx="20" cy="20" rx="8" ry="17"/>
-          <use href="#loop" transform="rotate(60 20 20)"/>
-          <use href="#loop" transform="rotate(120 20 20)"/>
-        </g>
-      </svg>
-      Cortex
-      <button id="close" class="mobile" aria-label="Close notes">×</button>
-    </header>
-    <button class="primary" id="new"><span aria-hidden="true">+</span> New note</button>
-    <label class="search">
-      <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-      <input type="search" id="query" aria-label="Filter notes" placeholder="Filter notes">
-    </label>
-    <h2>All notes <span id="count">0</span></h2>
-    <nav aria-label="Notes" id="list"></nav>
-    <button id="sample" hidden>Try a sample note</button>
-    <section>
-      <strong>Local session</strong>
-      Notes clear when the server restarts.
-    </section>
-  </aside>
-  <main>
-    <div class="toolbar">
-      <button id="open" class="mobile" aria-label="Show notes">☰</button>
-      <svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v6h5M9 12h6M9 16h4"/></svg>
-      <span id="status" role="status">Loading…</span>
-      <button id="delete" aria-label="Delete note" title="Delete note" hidden>
-        <svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
-      </button>
-      <button id="save" class="primary" disabled>Save note</button>
+  <svg width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="brand" viewBox="0 0 40 40">
+      <g fill="none" stroke="currentColor" stroke-width="3.4">
+        <ellipse id="loop" cx="20" cy="20" rx="8" ry="17"/>
+        <use href="#loop" transform="rotate(60 20 20)"/>
+        <use href="#loop" transform="rotate(120 20 20)"/>
+      </g>
+    </symbol>
+    <symbol id="grid" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></symbol>
+    <symbol id="paper" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v6h5M9 12h6M9 16h4"/></symbol>
+    <symbol id="bookmark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+  </svg>
+  <div id="loading" role="status">Opening Cortex…</div>
+  <section id="welcome" hidden>
+    <div class="intro">
+      <div class="brand"><svg><use href="#brand"/></svg>Cortex</div>
+      <h1>A home for your ideas.</h1>
+      <p>Save a source, add a thought, and follow the tags that connect them.</p>
+      <img src="/static/network.svg" alt="">
     </div>
-    <div id="error" role="alert" hidden></div>
-    <article>
-      <input id="title" aria-label="Title" maxlength="200" placeholder="Untitled note" disabled>
-      <textarea id="body" aria-label="Body" maxlength="100000" placeholder="Start writing…" disabled></textarea>
+    <div class="access">
+      <form id="auth">
+        <h2 id="greeting">Welcome back</h2>
+        <p id="hint">Sign in to your private library.</p>
+        <label>Username<input id="username" autocomplete="username" required pattern="[A-Za-z0-9_]{3,32}" maxlength="32" title="3–32 letters, digits or underscores"></label>
+        <label>Password<input id="password" type="password" minlength="12" maxlength="128" required autocomplete="current-password" placeholder="At least 12 characters"></label>
+        <p role="alert" id="authError"></p>
+        <button class="primary" id="enter">Sign in</button>
+        <button type="button" class="text" id="switch">Create a local account</button>
+        <div class="rule">or</div>
+        <button type="button" class="outline" id="demo">Explore a sample library →</button>
+        <small>Demo access ends at sign-out or after 24 hours.</small>
+      </form>
+    </div>
+  </section>
+  <div id="shell" hidden>
+    <aside>
+      <div class="brand"><svg><use href="#brand"/></svg>Cortex</div>
+      <div class="group">Workspace</div>
+      <div class="spaces">
+        <select aria-label="Workspace" id="space"></select>
+        <button id="addSpace" aria-label="New workspace" title="New workspace"><svg><use href="#plus"/></svg></button>
+      </div>
+      <nav id="views" aria-label="Library views">
+        <button data-view="All items"><svg><use href="#grid"/></svg>All items<span></span></button>
+        <button data-view="Notes"><svg><use href="#paper"/></svg>Notes<span></span></button>
+        <button data-view="Bookmarks"><svg><use href="#bookmark"/></svg>Bookmarks<span></span></button>
+      </nav>
+      <div class="group">Tags</div>
+      <nav id="tags" aria-label="Tags"></nav>
+      <section class="profile">
+        <strong id="account"></strong>
+        <button id="logout" class="text">Sign out</button>
+      </section>
+    </aside>
+    <main>
+      <div class="bar">
+        <button id="menu" aria-label="Toggle sidebar">☰</button>
+        <label class="search"><svg><use href="#search"/></svg><input type="search" id="query" aria-label="Filter library" placeholder="Search your library"></label>
+        <button class="primary" id="new"><svg><use href="#plus"/></svg>Add item</button>
+      </div>
+      <div class="content">
+        <p id="error" role="alert"></p>
+        <div class="hero">
+          <div><div class="group" id="scope"></div><h1>Knowledge library</h1><p id="summary"></p></div>
+        </div>
+        <div class="heading">
+          <h2 id="view"></h2>
+          <button id="clear" class="text" hidden>Clear filters</button>
+          <select id="sort" aria-label="Sort items"><option>Recently updated</option><option>Title A–Z</option></select>
+        </div>
+        <div id="list"></div>
+        <div id="empty" hidden></div>
+      </div>
+    </main>
+  </div>
+  <dialog id="workspace">
+    <form id="spaceForm">
+      <h2>New workspace</h2>
+      <label>Name<input id="spaceName" required maxlength="60" placeholder="Research, reading, projects…" autofocus></label>
+      <p role="alert" id="spaceError"></p>
+      <footer><button type="button" id="cancelSpace">Cancel</button><button class="primary">Create workspace</button></footer>
+    </form>
+  </dialog>
+  <dialog id="editor">
+    <form id="itemForm">
+      <div class="row"><h2 id="editorTitle">Add item</h2><button type="button" aria-label="Close editor" id="close">×</button></div>
+      <label>Title<input id="title" maxlength="200" required placeholder="Give this idea a name" autofocus></label>
+      <label>Source URL <span id="urlHint">Optional · adds a bookmark</span>
+        <input id="url" type="url" maxlength="2083" placeholder="https://">
+      </label>
+      <a id="visit" target="_blank" rel="noopener noreferrer" hidden>Open original source ↗</a>
+      <label>Notes<textarea id="body" maxlength="100000" rows="6" placeholder="What do you want to remember?"></textarea></label>
+      <label>Tags <span>Separate with commas</span><input id="labels" maxlength="410" placeholder="research, graphs"></label>
+      <section id="related"></section>
+      <p role="alert" id="itemError"></p>
       <footer>
-        <span id="words">0 words</span>
-        <span><kbd>Ctrl</kbd> + <kbd>S</kbd> to save</span>
+        <button type="button" id="delete">Delete</button>
+        <span id="status"></span>
+        <button class="primary" id="save">Save item</button>
       </footer>
-    </article>
-  </main>
+    </form>
+  </dialog>
 </body>
 </html>

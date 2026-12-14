@@ -31,6 +31,16 @@ The local demo can lose all notes on restart, and two workers would see differen
 
 Serve a plain HTML, CSS and JavaScript editor from FastAPI so the first build can be tried without a separate frontend toolchain. The API docs alone support testing individual requests but are awkward for editing notes. The editor loads every note and filters text in the browser. This is only for small demo collections. Keep Next.js in milestone 3 and benchmark ranked database search in milestone 4.
 
+### Decision 003 · Use PostgreSQL for the local library
+
+PostgreSQL now replaces the process-local store from decision 001. It keeps accounts, sessions, workspaces and items across app restarts and leaves room for full-text search. Docker Compose and the Windows portable setup both use PostgreSQL 17. The portable setup avoids a system-wide installation on this machine. Each startup applies pending migrations under a transaction lock.
+
+One account owns each workspace. The API checks ownership, then scopes every item operation to that workspace. Collaboration will require roles in place of the single-owner check. Session cookies hold random tokens. PostgreSQL stores token digests and Argon2 password hashes.
+
+### Decision 004 · Connect bookmarks and notes through tags
+
+An item can include a source URL. Storing links without fetching them gives the library a capture workflow before workers or the extension exist. PostgreSQL text arrays fit small tag sets with no metadata. Revisit separate tag records if we need aliases, workspace-wide renaming or permissions. The editor shows at most four related items from the current workspace by shared tag. The header diagram is decorative. Explicit links, graph navigation and ranked retrieval are still future work.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -39,3 +49,4 @@ Serve a plain HTML, CSS and JavaScript editor from FastAPI so the first build ca
 | 2026-12-13 | Milestone 1 open | Awaiting the first design and Python tests. No product milestone has passed review yet. |
 | 2026-12-14 | Milestone 1 in progress | Ran two starter tests on Python 3.16.0a2. Unknown-ID lookup passed. The create/read test reached the intentional `NotImplementedError`. This was the starting point for the [local demo](../README.md#try-the-demo). |
 | 2026-12-14 | Local build verified, milestone 1 open | Store and FastAPI tests passed locally with Python 3.13.18. Verified saving, editing, refreshing, blank-title handling and filtering in the browser. The GitHub Actions workflow has no remote run yet. The student walkthrough is deferred until after building. |
+| 2026-12-14 | [Milestone 2](02-workspaces.md) local demo verified, review open | All 15 tests passed with portable PostgreSQL 17, including second-account isolation and session revocation. Verified related items, switching workspaces, and a saved edit and session after restarting the web process. Docker Compose and remote CI have not run here. Student walkthrough deferred. |

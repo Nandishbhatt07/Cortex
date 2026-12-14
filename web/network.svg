@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 180" fill="none">
+<defs>
+  <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" fill="#aa9adc" opacity=".48"/></pattern>
+  <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".65" stop-color="white"/></linearGradient>
+  <mask id="m"><path fill="url(#fade)" d="M0 0h400v180H0z"/></mask>
+</defs>
+<path mask="url(#m)" fill="url(#dots)" d="M0 0h400v180H0z"/>
+<g stroke="#8e7bd5" stroke-width="1.3">
+<path d="M63 142L118 88 180 125 247 83 204 30 118 88 96 28M180 125L128 162M204 30L294 20 343 60 247 83 306 143 343 60 395 101M306 143L385 160M247 83L238 159M118 88L247 83" opacity=".65"/>
+<path d="M180 125L204 30M180 125L306 143M294 20L247 83" stroke-dasharray="4 4"/>
+</g>
+<g fill="#997de7"><circle cx="63" cy="142" r="4"/><circle cx="128" cy="162" r="5"/><circle cx="96" cy="28" r="4"/><circle cx="204" cy="30" r="7"/><circle cx="294" cy="20" r="4"/><circle cx="238" cy="159" r="5"/><circle cx="385" cy="160" r="6"/><circle cx="395" cy="101" r="3"/></g>
+<g fill="#fff" stroke="#8061db" stroke-width="2"><circle cx="118" cy="88" r="8"/><circle cx="180" cy="125" r="11"/><circle cx="343" cy="60" r="12"/></g>
+<circle cx="343" cy="60" r="6" fill="#46b2a7"/><circle cx="180" cy="125" r="5" fill="#f7aa4f"/><circle cx="306" cy="143" r="9" fill="#7961cf"/>
+<circle cx="247" cy="83" r="34" fill="#8560e9" opacity=".13"/><circle cx="247" cy="83" r="24" fill="#6c47ce"/>
+<g stroke="white" stroke-width="2.4"><ellipse id="e" cx="247" cy="83" rx="6" ry="15"/><use href="#e" transform="rotate(60 247 83)"/><use href="#e" transform="rotate(120 247 83)"/></g>
+</svg>

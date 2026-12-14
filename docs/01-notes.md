@@ -1,5 +1,7 @@
 # Assignment 1 · Create and retrieve a note
 
+> Historical exercise for commit `85d50f1` on port 8010. The in-memory implementation and commands below describe that version. See [private workspaces](02-workspaces.md) for the current build.
+
 Suppose you save two notes called “Operating systems”. You edit the second title tomorrow. How will a bookmark still open the right note?
 
 ## Three concepts to use
@@ -20,7 +22,7 @@ Start in one Python process with in-memory storage. This keeps the rules easy to
 
 ## First checkpoint
 
-[Run the local demo](../README.md#try-the-demo). The create/read test now passes. It checks the note retrieved using the returned ID so creation cannot pass just by constructing an object without saving it.
+Run the original local demo from that revision. The create/read test now passes. It checks the note retrieved using the returned ID so creation cannot pass just by constructing an object without saving it.
 
 ## Tested behavior
 

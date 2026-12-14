@@ -1,43 +1,69 @@
 # Cortex
 
-Cortex is a personal knowledge management project. This local prototype supports creating, reading, listing, editing, deleting and filtering notes.
+Cortex is a local personal knowledge library. Capture notes and bookmarks, organize them in private workspaces, and follow shared tags to related items. The current interface uses FastAPI, PostgreSQL and plain browser JavaScript.
 
-**Use synthetic notes only.** One server process holds all notes in memory. Refreshing the page keeps saved notes. Restarting the process clears them. There are no accounts, access controls or backups. Keep the server on loopback and use one browser tab.
+**Local development only.** Run on loopback with synthetic data. Accounts control HTTP access. Anyone with access to the database or the local credentials can read the underlying notes. There is no account recovery, login throttling, or production deployment yet.
 
 ## Run locally
 
-From the repository root with [uv](https://docs.astral.sh/uv/) installed, run the following in PowerShell. The project selects Python 3.13 and installs the dependencies pinned in `uv.lock`.
+Run these commands from the repository root with [uv](https://docs.astral.sh/uv/) installed. Choose one database setup. Both use port 55432. Keep the same database and configuration across restarts.
 
 ```powershell
 uv sync --locked
-uv run --locked uvicorn api:app --host 127.0.0.1 --port 8010
 ```
 
-Open [Cortex](http://127.0.0.1:8010/) or the [interactive API docs](http://127.0.0.1:8010/docs). Stop the server with Ctrl+C.
+### Option A · Docker Compose
+
+Copy `.env.example` to `.env` **only for a fresh setup**. Set `POSTGRES_PASSWORD` to a random alphanumeric value. The local URL uses this variable. Start PostgreSQL 17 with its named volume.
+
+```powershell
+docker compose up -d --wait
+```
+
+Use `docker compose stop` to stop it with data intact.
+
+### Option B · Portable PostgreSQL on Windows x64
+
+This is the setup used for the local demonstration. It requires npm for the first download only. Skip the install command on subsequent runs.
+
+```powershell
+npm.cmd install --prefix .local --ignore-scripts --no-audit --no-fund @embedded-postgres/windows-x64@17.12.0-beta.19
+uv run --locked python local_db.py
+```
+
+The helper initializes `.local/data`, creates an application role and writes a generated connection URL to `.env`. Keep `.env` and `.local/` private and out of Git. Removing the data directory destroys this library. Stop the database with `uv run --locked python local_db.py stop` after stopping the web app.
+
+### Start the app
+
+```powershell
+uv run --locked uvicorn api:app --host 127.0.0.1 --port 8020
+```
+
+Open [Cortex](http://127.0.0.1:8020/) or the [interactive API](http://127.0.0.1:8020/docs). Startup applies pending files in [migrations](migrations) in name order. Use Ctrl+C to stop the web app. The earlier demo on port 8010 used a separate in-memory store. Its notes are not imported automatically.
 
 ## Try the demo
 
-1. Choose **Try a sample note** and **Save note**. On a narrow screen, open the notes menu first.
-2. Refresh the page. Change the title and save with Ctrl+S. Find the edited note by typing `maze` into the filter.
-3. Clear the title and try to save. The editor should retain the body and show a validation message. Restore the title.
-4. Create a second note with the same title and a different body. Select each note to verify their contents.
-5. Delete the second test note. Verify the first is still available.
+1. Choose **Explore a sample library**. Select **graphs**, open **NetworkX library**, then follow **Graph traversal** in the related section. These connections come from shared tags.
+2. Choose **Add item**. Enter a title, a source URL and the tags `research, graphs`. Save, then check **Bookmarks**. Cortex stores the URL without downloading the page.
+3. Create another workspace with the **+** beside the workspace selector. Switch back to **Research lab** to find the saved item.
+4. Restart the web app and reload the page. Verify that your saved item is still there.
 
-The editor uses a local substring filter over titles and bodies. The ranked PostgreSQL search baseline comes later. The browser loads all notes on startup. Refresh to see changes made by API clients. Reload any open tabs after restarting the server because integer IDs start over.
+Demo sessions are temporary. Signing out ends access to that sample library. Demo accounts older than a day are removed on a subsequent sign-in or session creation. To keep a library, sign out and choose **Create a local account**. Use 3–32 letters, numbers or underscores for the username and 12–128 characters for the password. Registered accounts retain their workspaces after sign-out. Sessions expire after 24 hours.
 
-## Test
+## Tests
+
+With PostgreSQL running, run the same suite locally and in CI.
 
 ```powershell
 uv run --locked python -m unittest -v
 ```
 
-Each API test gets its own store. The tests do not touch notes in a running demo. GitHub Actions runs the same command on pushes and pull requests once the repository is hosted.
+Integration tests use a randomly named schema and remove it after the run. Use a development database with permission to create schemas. The workflow provisions a separate PostgreSQL service in GitHub Actions.
 
 ## Project guide
 
-- [Roadmap, decisions and progress](docs/roadmap.md)
-- [Notes behavior and review questions](docs/01-notes.md)
-- [Python store](notes.py) and [HTTP API](api.py)
-- [Browser editor](web/editor.js)
+- [Roadmap and engineering decisions](docs/roadmap.md)
+- [Private workspaces and review questions](docs/02-workspaces.md)
+- [Original note exercise](docs/01-notes.md)
 
-Keep credentials, private notes and document uploads out of Git.
+The browser filters the active workspace in memory. Large collections, ranked full-text search, document processing, explicit graph edges and AI retrieval remain on the roadmap.
