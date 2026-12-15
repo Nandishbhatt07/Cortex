@@ -56,7 +56,10 @@ class AnswerTests(RetrievalCase):
         self.index()
         self.assertEqual(self.ask().json()["answer"], "Tuesday")
         result = self.ask("What is the cost of the Atlas workshop?").json()
-        self.assertEqual(result, {"status": "insufficient", "answer": None, "citation": None, "indexing": 0})
+        self.assertEqual(result, {
+            "status": "insufficient", "answer": None, "citation": None, "indexing": 0,
+            "sections": [{"question": "What is the cost of the Atlas workshop?", "findings": []}],
+        })
 
     def test_revision_and_tamper_checks(self):
         item = self.add(EVENT)
@@ -114,7 +117,7 @@ class AnswerTests(RetrievalCase):
 
     def test_busy_pending_validation_and_model_failures(self):
         self.add(EVENT)
-        for question in ("  ", "a" * 257, "abc\x00"):
+        for question in ("  ", "a" * 257, "abc\x00", "One? Two? Three?"):
             self.assertEqual(self.ask(question).status_code, 422)
         with answer_model.reserve():
             self.assertEqual(self.ask().status_code, 429)
@@ -145,13 +148,13 @@ class AnswerTests(RetrievalCase):
         self.assertEqual(self.open(cite, viewer, own).status_code, 404)
 
         def revoke(prompt, deadline):
-            if prompt.startswith("Context:"):
+            if "Who is the organizer?" in prompt:
                 self.client.delete(self.base + f"/members/{invite}").raise_for_status()
-                return "yes"
-            return "Tuesday"
+                return "no"
+            return "yes" if prompt.startswith("Context:") else "Tuesday"
 
         with patch("answer_model.generate", side_effect=revoke):
-            denied = self.ask(client=viewer)
+            denied = self.ask(WHEN + " Who is the organizer?", client=viewer)
         self.assertEqual(denied.status_code, 404)
         self.assertNotIn("Tuesday", denied.text)
         self.assertEqual(self.open(cite, viewer).status_code, 404)
@@ -164,6 +167,72 @@ class AnswerTests(RetrievalCase):
         def remove(prompt, deadline):
             if prompt.startswith("Context:"):
                 self.client.delete(item).raise_for_status()
+                return "yes"
+            return "Tuesday"
+
+        with patch("answer_model.generate", side_effect=remove):
+            response = self.ask()
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn("Tuesday", response.text)
+
+    @unittest.skipUnless(READY, "Install both models with python model_files.py --answers")
+    def test_two_real_sources_on_one_question(self):
+        self.add(EVENT)
+        self.upload("Atlas schedule.txt", EVENT["body"].replace("Tuesday", "Friday"))
+        self.index()
+        result = self.ask().json()
+        findings = result["sections"][0]["findings"]
+        self.assertEqual({f["answer"] for f in findings}, {"Tuesday", "Friday"})
+        for finding in findings:
+            cite = finding["citation"]
+            self.assertIn(finding["answer"], cite["quote"])
+            self.assertIn(cite["quote"], self.open(cite).json()["body"])
+
+    @unittest.skipUnless(READY, "Install both models with python model_files.py --answers")
+    def test_paired_questions_retrieve_independently(self):
+        self.client.post("/api/auth/demo").raise_for_status()
+        self.base = "/api/workspaces/" + str(self.client.get("/api/workspaces").json()[0]["id"])
+        self.index()
+        first = "How do I start building a knowledge map?"
+        second = "How many questions should I collect for the retrieval experiment?"
+        result = self.ask(first + "\n" + second).json()
+        self.assertEqual([s["question"] for s in result["sections"]], [first, second])
+        leads = [s["findings"][0] for s in result["sections"]]
+        self.assertEqual([f["answer"] for f in leads], ["one question", "ten"])
+        self.assertEqual([f["citation"]["title"] for f in leads],
+                         ["Building a knowledge map", "Retrieval experiments"])
+        self.assertEqual(result["citation"], leads[0]["citation"])
+
+    def test_each_question_can_abstain_and_sources_are_bounded(self):
+        for i in range(4):
+            self.add({**EVENT, "title": f"Event {i}"})
+        self.fixed_index()
+        with patch("answer_model.generate", side_effect=["no"] * 3 + ["yes", "Tuesday"] * 3):
+            result = self.ask("Who is the speaker? " + WHEN).json()
+        self.assertEqual(result["sections"][0]["findings"], [])
+        findings = result["sections"][1]["findings"]
+        self.assertEqual(len(findings), 3)
+        self.assertEqual(len({f["citation"]["note_id"] for f in findings}), 3)
+        self.assertEqual(result["answer"], "Tuesday")
+
+    def test_candidate_cannot_borrow_text_from_another_source(self):
+        self.add(EVENT)
+        self.add({"title": "Update", "body": "Moved to Friday."})
+        self.fixed_index()
+        with patch("answer_model.generate", side_effect=["yes", "Tuesday"] * 2):
+            result = self.ask().json()
+        findings = result["sections"][0]["findings"]
+        self.assertEqual([f["citation"]["title"] for f in findings], ["Atlas event"])
+
+    def test_deletion_of_secondary_source_invalidates_whole_result(self):
+        secondary = self.add(EVENT)
+        self.add({**EVENT, "title": "Invitation"})
+        self.fixed_index()
+
+        def remove(prompt, deadline):
+            if prompt.startswith("Context:"):
+                if "Atlas event." in prompt:
+                    self.client.delete(secondary).raise_for_status()
                 return "yes"
             return "Tuesday"
 

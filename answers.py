@@ -1,4 +1,4 @@
-"""Short, extractive answers with a re-openable citation to one workspace revision."""
+"""Compare independently verified answer spans across workspace revisions."""
 import hashlib
 import json
 import re
@@ -26,7 +26,14 @@ class Question(Input):
     def nonblank(cls, value):
         if not value.strip():
             raise ValueError("Enter a question")
-        return " ".join(value.split())
+        value = " ".join(value.split())
+        if len(split_questions(value)) > 2:
+            raise ValueError("Ask at most two questions")
+        return value
+
+
+def split_questions(value):
+    return re.split(r"(?<=\?)\s+", value)
 
 
 class Citation(BaseModel):
@@ -37,9 +44,21 @@ class Citation(BaseModel):
     quote: str
 
 
+class Finding(BaseModel):
+    answer: str
+    citation: Citation
+
+
+class Section(BaseModel):
+    question: str
+    findings: list[Finding]
+
+
 class Answer(BaseModel):
     status: Literal["answered", "insufficient"]
     indexing: int
+    sections: list[Section]
+    # Keep the leading result available to older single-answer clients.
     answer: str | None = None
     citation: Citation | None = None
 
@@ -115,7 +134,8 @@ def extract(question, title, passage, deadline):
     return match.group() if match else None
 
 
-def answer_from(rows, pending, question, deadline):
+def answer_from(rows, question, deadline):
+    findings = []
     for row in rows:
         quote = row["excerpt"]
         # Keyword-only snippets may be rewritten by ts_headline. Require an
@@ -128,22 +148,43 @@ def answer_from(rows, pending, question, deadline):
         if span:
             source = Citation(note_id=row["id"], title=row["title"], at=row["updated_at"],
                               fingerprint=fingerprint(row), quote=quote)
-            return Answer(status="answered", indexing=pending, answer=span, citation=source)
-    return Answer(status="insufficient", indexing=pending)
+            findings.append(Finding(answer=span, citation=source))
+    return Section(question=question, findings=findings)
+
+
+def verify_sources(db, space, sections):
+    # Hold all cited items through commit. A concurrent deletion must not
+    # invalidate an earlier citation while we're checking a later one.
+    sources = {(f.citation.note_id, f.citation.at, f.citation.fingerprint)
+               for section in sections for f in section.findings}
+    if not sources:
+        return
+    ids = {note_id for note_id, _, _ in sources}
+    locked = db.execute("""SELECT id FROM notes WHERE workspace_id=%s AND id=ANY(%s)
+                           ORDER BY id FOR SHARE""", (space, list(ids))).fetchall()
+    if len(locked) != len(ids):
+        raise HTTPException(404, "A source is no longer available. Ask again.")
+    for note_id, at, digest in sources:
+        snapshot(db, space, note_id, at, digest)
 
 
 @router.post("/{workspace_id}/ask")
 def ask(data: Question, request: Request, space: Space, db: DB) -> Answer:
+    questions = split_questions(data.question)
     if suspicious(data.question):
-        return Answer(status="insufficient", indexing=0)
+        return Answer(status="insufficient", indexing=0,
+                      sections=[Section(question=q, findings=[]) for q in questions])
     try:
         with answer_model.reserve():
             deadline = time.monotonic() + 12
-            query = SearchInput(q=data.question, mode="hybrid", limit=3)
-            rows, pending = ranked_rows(space, query, db, include_similarity=True)
-            # Release the shared grant lock during decoding so a revocation can proceed.
+            candidates = []
+            for question in questions:
+                query = SearchInput(q=question, mode="hybrid", limit=3)
+                rows, pending = ranked_rows(space, query, db, include_similarity=True)
+                candidates.append((question, rows[:query.limit]))
+            # Release the grant lock so revocation can proceed during decoding.
             db.commit()
-            result = answer_from(rows[:query.limit], pending, data.question, deadline)
+            sections = [answer_from(rows, question, deadline) for question, rows in candidates]
     except answer_model.Busy:
         raise HTTPException(429, "Cortex is answering another question. Try again shortly.") from None
     except answer_model.Unavailable:
@@ -152,6 +193,9 @@ def ask(data: Question, request: Request, space: Space, db: DB) -> Answer:
         raise HTTPException(504, "Answer timed out. Try a shorter question.") from None
 
     access(space, account(request, db), db)
-    if source := result.citation:
-        snapshot(db, space, source.note_id, source.at, source.fingerprint)
-    return result
+    verify_sources(db, space, sections)
+    lead = next((f for section in sections for f in section.findings), None)
+    if not lead:
+        return Answer(status="insufficient", indexing=pending, sections=sections)
+    return Answer(status="answered", indexing=pending, sections=sections,
+                  answer=lead.answer, citation=lead.citation)
