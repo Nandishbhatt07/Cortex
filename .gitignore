@@ -13,3 +13,5 @@ frontend/.next/
 frontend/out/
 *.tsbuildinfo
 frontend/next-env.d.ts
+!.env.release.example
+*.dump

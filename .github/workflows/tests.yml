@@ -41,3 +41,33 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f enable_vector.sql
       - run: uv run --locked python model_files.py --answers
       - run: uv run --locked python -m unittest -v
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CORTEX_TAG: ${{ github.sha }}
+      CORTEX_DB_PASSWORD: ${{ github.run_id }}testonly
+      CORTEX_ADMIN_PASSWORD: ${{ github.run_id }}adminonly
+      COMPOSE_FILE: compose.release.yaml
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify the isolated release
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build --wait --wait-timeout 180
+          curl -fsS http://127.0.0.1:8040/health/ready
+          curl -fsS http://127.0.0.1:8040/ | grep -q '/_next/'
+          docker compose exec -T db psql -U postgres -d cortex -Atc "SELECT rolsuper FROM pg_roles WHERE rolname='cortex'" | grep -qx f
+      - name: Package a version tag for local installation
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: docker image save "cortex-local:$CORTEX_TAG" | gzip > cortex.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: cortex-linux-amd64-${{ github.sha }}
+          path: cortex.tar.gz
+          retention-days: 7
+      - name: Stop the isolated release
+        if: always()
+        run: docker compose down

@@ -1,0 +1,40 @@
+name: cortex-release
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${CORTEX_ADMIN_PASSWORD:?Set the database admin password}
+      POSTGRES_DB: cortex
+      CORTEX_DB_PASSWORD: ${CORTEX_DB_PASSWORD:?Set the application password}
+    volumes:
+      - release_data:/var/lib/postgresql/data
+      - ./deploy/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d cortex"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  app:
+    image: cortex-local:${CORTEX_TAG:-dev}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://cortex:${CORTEX_DB_PASSWORD:?Set the application password}@db:5432/cortex
+    ports:
+      - "127.0.0.1:${CORTEX_PORT:-8040}:8030"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 45s
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  release_data: {}

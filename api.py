@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import hashlib
+import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,6 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import answer_model
 import answers
 import auth
 import documents
@@ -19,6 +21,7 @@ import embeddings
 import links
 import worker
 import notes
+import operations
 import search
 import sharing
 from database import database_url, migrate
@@ -45,13 +48,20 @@ def create_app(url=None, *, run_worker=False):
     @asynccontextmanager
     async def lifespan(app):
         app.state.url = url or database_url()
+        if os.getenv("CORTEX_RELEASE") == "1":
+            if not (EXPORT / "index.html").is_file() or not (EXPORT / "_next").is_dir():
+                raise RuntimeError("Missing frontend export")
+            embeddings.encoder()
+            answer_model.generator()
         migrate(app.state.url)
+        app.state.workers = []
         if not run_worker:
             yield
             return
         stop = Event()
         threads = [Thread(target=task, args=(app.state.url, stop), daemon=True)
                    for task in (worker.work, embeddings.work)]
+        app.state.workers = threads
         for thread in threads:
             thread.start()
         try:
@@ -60,7 +70,7 @@ def create_app(url=None, *, run_worker=False):
             stop.set()
             await asyncio.gather(*(asyncio.to_thread(thread.join, 30) for thread in threads))
 
-    app = FastAPI(title="Cortex", version="0.9.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.10.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
@@ -82,6 +92,9 @@ def create_app(url=None, *, run_worker=False):
         if request.url.path == "/":
             response.headers["Content-Security-Policy"] = policy
         return response
+
+    app.add_middleware(operations.RequestTimings)
+    app.include_router(operations.router)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
