@@ -1,11 +1,13 @@
 """Workspace-scoped directed links and reviewed browser captures."""
+import numpy as np
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import HttpUrl
 
 from auth import DB
 from models import Identifier, NoteInput
 from notes import create_note, item
-from permissions import Space, Writable
+from permissions import Space, Writable, required
+from search import cosine_sql, has_pgvector
 
 router = APIRouter(prefix="/api/workspaces")
 edge = item + "/links/{target_id}"
@@ -16,6 +18,44 @@ def list_links(space: Space, db: DB):
     return db.execute("""SELECT source_id, target_id FROM item_links
                          WHERE workspace_id=%s ORDER BY source_id, target_id""",
                       (space,)).fetchall()
+
+
+@router.get(item + "/suggestions")
+def suggestions(note_id: Identifier, space: Space, db: DB):
+    """Compare the focus item's mean direction to each candidate's closest passage."""
+    required(db.execute("""SELECT id FROM notes WHERE workspace_id=%s AND id=%s FOR SHARE""",
+                        (space, note_id)).fetchone())
+    vectors = db.execute("""SELECT embedding FROM passages WHERE note_id=%s ORDER BY position""",
+                         (note_id,)).fetchall()
+    if not vectors:
+        return {"items": [], "indexing": True}
+
+    # Aggregate once to avoid comparing every source passage to every target passage.
+    mean = np.mean([row["embedding"] for row in vectors], axis=0)
+    norm = np.linalg.norm(mean)
+    if not np.isfinite(norm) or norm < 1e-8:
+        return {"items": [], "indexing": False}
+    similarity = cosine_sql(has_pgvector(db))
+    rows = db.execute(f"""
+        WITH terms AS (SELECT %s::real[] AS v),
+        linked AS (
+            SELECT target_id AS id FROM item_links WHERE workspace_id=%s AND source_id=%s
+            UNION ALL
+            SELECT source_id AS id FROM item_links WHERE workspace_id=%s AND target_id=%s
+        ), scored AS MATERIALIZED (
+            SELECT n.id, p.position, {similarity} AS score
+            FROM notes n JOIN passages p ON p.note_id=n.id CROSS JOIN terms
+            WHERE n.workspace_id=%s AND n.id<>%s
+              AND NOT EXISTS (SELECT FROM linked WHERE linked.id=n.id)
+        ), best AS (
+            SELECT DISTINCT ON (id) id, position, score FROM scored
+            WHERE score >= 0.36 ORDER BY id, score DESC, position
+        )
+        SELECT best.id, left(p.content, 240) AS excerpt
+        FROM best JOIN passages p ON p.note_id=best.id AND p.position=best.position
+        ORDER BY best.score DESC, best.id LIMIT 3
+    """, ((mean / norm).tolist(), space, note_id, space, note_id, space, note_id)).fetchall()
+    return {"items": rows, "indexing": False}
 
 
 @router.put(edge, status_code=204)

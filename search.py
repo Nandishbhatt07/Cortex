@@ -104,14 +104,18 @@ def has_pgvector(db):
     ) AS enabled""").fetchone()["enabled"]
 
 
-def ranked_statement(space, data, vector, native, *, include_similarity=False):
+def cosine_sql(native):
     # Both operands are normalized on encoding. Portable PostgreSQL computes
     # the dot product directly. pgvector evaluates cosine distance in native code.
-    similarity = (
+    return (
         "1 - (p.embedding::public.vector OPERATOR(public.<=>) terms.v::public.vector)"
         if native else
         "(SELECT sum(a::double precision*b) FROM unnest(p.embedding,terms.v) AS elem(a,b))"
     )
+
+
+def ranked_statement(space, data, vector, native, *, include_similarity=False):
+    similarity = cosine_sql(native)
     tag = "AND %s = ANY(tags)" if data.tag else ""
     order = ORDER[data.sort]
     hybrid = data.mode == "hybrid"
