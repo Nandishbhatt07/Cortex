@@ -89,7 +89,7 @@ export function Editor({
     setBusy(true);
     try {
       if (remove) {
-        await api(path, "DELETE");
+        await api(path, "DELETE", undefined, undefined, item?.updated_at);
         commit(null);
       } else {
         const data = {
@@ -98,7 +98,13 @@ export function Editor({
           source_url: draft.link.trim() || null,
           tags,
         };
-        const result = await api<Item>(path, item ? "PUT" : "POST", data);
+        const result = await api<Item>(
+          path,
+          item ? "PUT" : "POST",
+          data,
+          undefined,
+          item?.updated_at,
+        );
         commit(result);
       }
     } catch (err) {

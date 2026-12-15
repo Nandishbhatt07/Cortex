@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Bookmark,
+  CalendarDays,
   Check,
   ChevronDown,
   FileText,
@@ -37,6 +38,7 @@ import {
   workspaceLabel,
 } from "./library";
 import { useSearch, SearchTools, Pagination, Mode, Hit } from "./search";
+import { Today } from "./today";
 import { Ask } from "./ask";
 import { ImportDialog } from "./documents";
 import { Sharing } from "./sharing";
@@ -57,6 +59,10 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
   const [user, setUser] = useState(initialUser);
   const [keeping, setKeeping] = useState(false);
   const [spaces, setSpaces] = useState(initialSpaces);
+  const draft = useRef(false);
+  function canLeave() {
+    return !draft.current || confirm("Discard your unsaved quick note?");
+  }
   const [space, setSpace] = useState(initialSpaces[0]);
   const [sharing, setSharing] = useState(false);
   const [modal, setModal] = useState(false);
@@ -102,6 +108,7 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
   }, [space.id, space.role, onExit]);
 
   async function signOut() {
+    if (!canLeave()) return;
     if (user.demo && !confirm("Sign out and end access to this sample library?")) return;
     setPending(true);
     try {
@@ -137,6 +144,7 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
                 if (e.target.value === "new") setModal(true);
                 else {
                   setError("");
+                  if (!canLeave()) return;
                   setSpace(spaces.find((w) => w.id === Number(e.target.value))!);
                 }
                 setDrawer(false);
@@ -210,6 +218,7 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
       <main>
         {error && <p role="alert">{error}</p>}
         <LibraryView
+          draft={draft}
           sidebar={sidebar}
           key={space.id + "-" + space.role}
           space={space}
@@ -237,7 +246,7 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
           close={() => setSharing(false)}
           joined={(available, id) => {
             setSpaces(available);
-            setSpace(available.find((w) => w.id === id) ?? available[0]);
+            if (canLeave()) setSpace(available.find((w) => w.id === id) ?? available[0]);
             setSharing(false);
             setError("");
           }}
@@ -248,7 +257,7 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
           close={() => setModal(false)}
           done={(w) => {
             setSpaces([...spaces, w]);
-            setSpace(w);
+            if (canLeave()) setSpace(w);
             setModal(false);
           }}
         />
@@ -330,16 +339,25 @@ function CreateWorkspace({ close, done }: { close: () => void; done: (w: Workspa
 }
 
 function LibraryView({
+  draft,
   space,
   sidebar,
   showMenu,
   hideMenu,
 }: {
   space: Workspace;
+  draft: { current: boolean };
   sidebar: HTMLDivElement | null;
   showMenu: () => void;
   hideMenu: () => void;
 }) {
+  useEffect(
+    () => () => {
+      draft.current = false;
+    },
+    [draft],
+  );
+  const [home, setHome] = useState(true);
   const [graphStart, setGraphStart] = useState<number>();
   const [asking, setAsking] = useState(false);
   const readOnly = space.role === "viewer";
@@ -439,7 +457,13 @@ function LibraryView({
   const filtered = term ? results.rows : filterItems(items, view, tag);
   if (!term && order === "alpha") filtered.sort((a, b) => a.title.localeCompare(b.title));
   const filteredView = tag || term;
+  const today = home && !term && !tag && view === "Library";
+  function addQuick(item: Item) {
+    setItems((rows) => [item, ...rows.filter((n) => n.id !== item.id)]);
+    refreshSearch();
+  }
   function select(next: View, name = "", reset = false) {
+    setHome(false);
     setView(next);
     setTag(name);
     if (reset) setQuery("");
@@ -455,11 +479,21 @@ function LibraryView({
       {sidebar &&
         createPortal(
           <>
-            <h3>Browse</h3>
             <nav aria-label="Library views">
+              <button
+                aria-pressed={today}
+                onClick={() => {
+                  select("Library", "", true);
+                  setHome(true);
+                  window.scrollTo(0, 0);
+                }}
+              >
+                <CalendarDays />
+                Today
+              </button>
               {views.map(([name, Icon]) => (
                 <button
-                  aria-pressed={view === name}
+                  aria-pressed={!today && view === name}
                   key={name}
                   onClick={() => (name === "Connections" ? explore() : select(name))}
                 >
@@ -558,7 +592,18 @@ function LibraryView({
           </>
         )}
       </header>
-      {asking && <Ask space={space} close={() => setAsking(false)} />}
+      {asking && (
+        <Ask
+          space={space}
+          close={() => setAsking(false)}
+          saved={(item) => {
+            addQuick(item);
+            setAsking(false);
+            select("Library", "", true);
+            setHome(true);
+          }}
+        />
+      )}
       {(notice || background) && (
         <div className="notice" role="status">
           {background ? "Processing document…" : notice}
@@ -580,148 +625,173 @@ function LibraryView({
         </div>
       ) : (
         <section className="content">
-          {term && (
-            <SearchTools
-              mode={mode}
-              setMode={(next) => {
-                setMode(next);
-                setSearchOrder("relevance");
-              }}
-              indexing={results.indexing}
-              view={view}
-              tag={tag}
-              tags={tags}
-              choose={select}
-              clear={() => select("Library", "", true)}
-            />
-          )}
-          <div className={"heading" + (view === "Connections" && !term ? " graphHeading" : "")}>
-            <h2>
-              {term
-                ? "Search results"
-                : view === "Connections"
-                  ? "Knowledge graph"
-                  : view === "Library"
-                    ? "All items"
-                    : view}
-            </h2>
-            {!term && tag && (
-              <button className="chip" onClick={() => setTag("")}>
-                #{tag}
-                <X />
-              </button>
-            )}
-            {!results.pending && !results.error && (
-              <small role="status">
-                {term && (results.hasMore || results.offset > 0) && filtered.length
-                  ? results.offset + 1 + "–" + (results.offset + filtered.length)
-                  : filtered.length}
-              </small>
-            )}
-            <div className="actions">
-              <select
-                value={term ? searchOrder : order}
-                aria-label="Sort items"
-                onChange={(e) => (term ? setSearchOrder : setOrder)(e.target.value)}
-              >
-                {term && <option value="relevance">Relevance</option>}
-                <option value="date">Recently updated</option>
-                <option value="alpha">Title A–Z</option>
-              </select>
-              {view !== "Connections" && (
-                <div className="toggle">
-                  <button
-                    className="icon"
-                    aria-label="Grid view"
-                    aria-pressed={!compact}
-                    onClick={() => setCompact(false)}
-                  >
-                    <LayoutGrid />
-                  </button>
-                  <button
-                    className="icon"
-                    aria-label="List view"
-                    aria-pressed={compact}
-                    onClick={() => setCompact(true)}
-                  >
-                    <List />
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-          {results.pending ? (
-            <Loading label="Searching" />
-          ) : results.error ? (
-            <div className="empty">
-              <p role="alert">{results.error}</p>
-              <button className="outline" onClick={results.retry}>
-                Retry search
-              </button>
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="empty">
-              <Library />
-              <h2>
-                {results.indexing
-                  ? "Waiting for the search index"
-                  : filteredView
-                    ? "No matching items"
-                    : "Nothing here yet"}
-              </h2>
-              {filteredView ? (
-                <button className="text" onClick={() => select("Library", "", true)}>
-                  Clear filters
-                </button>
-              ) : readOnly ? (
-                <p>This workspace is read-only.</p>
-              ) : view === "Documents" ? (
-                <button className="text" disabled={!!background} onClick={() => setTarget(null)}>
-                  <FileUp />
-                  Import your first document
-                </button>
-              ) : (
-                <button className="text" onClick={() => setEditor(null)}>
-                  <Plus />
-                  Add {view === "Bookmarks" ? "a bookmark" : "your first item"}
-                </button>
-              )}
-            </div>
-          ) : view === "Connections" ? (
-            <Connections
-              start={graphStart}
-              readOnly={readOnly}
-              links={graph}
-              clear={() => select("Connections", "", true)}
-              rows={filtered}
-              all={items}
-              edit={setEditor}
-            />
-          ) : (
-            <div className={compact ? "entries rows" : "entries grid"}>
-              {compact && (
-                <div className="columnNames" aria-hidden="true">
-                  <span>Name</span>
-                  <span>Tags</span>
-                  <span>Updated</span>
-                </div>
-              )}
-              {filtered.map((item) => (
-                <Entry
-                  key={item.id}
-                  item={item}
-                  open={() => setEditor(item)}
-                  explore={() => explore(item)}
-                  pick={setTag}
-                  match={mode === "hybrid" && term ? (item as Hit).matched_by : undefined}
-                  excerpt={
-                    "excerpt" in item && typeof item.excerpt === "string" ? item.excerpt : undefined
-                  }
+          <Today
+            active={today}
+            items={items}
+            space={space}
+            open={setEditor}
+            graph={explore}
+            dirty={(value) => {
+              draft.current = value;
+            }}
+            library={() => select("Library", "", true)}
+            saved={addQuick}
+            schedule={(id, day) =>
+              setItems((rows) => rows.map((i) => (i.id === id ? { ...i, review_on: day } : i)))
+            }
+          />
+          {!today && (
+            <>
+              {term && (
+                <SearchTools
+                  mode={mode}
+                  setMode={(next) => {
+                    setMode(next);
+                    setSearchOrder("relevance");
+                  }}
+                  indexing={results.indexing}
+                  view={view}
+                  tag={tag}
+                  tags={tags}
+                  choose={select}
+                  clear={() => select("Library", "", true)}
                 />
-              ))}
-            </div>
+              )}
+              <div className={"heading" + (view === "Connections" && !term ? " graphHeading" : "")}>
+                <h2>
+                  {term
+                    ? "Search results"
+                    : view === "Connections"
+                      ? "Knowledge graph"
+                      : view === "Library"
+                        ? "All items"
+                        : view}
+                </h2>
+                {!term && tag && (
+                  <button className="chip" onClick={() => setTag("")}>
+                    #{tag}
+                    <X />
+                  </button>
+                )}
+                {!results.pending && !results.error && (
+                  <small role="status">
+                    {term && (results.hasMore || results.offset > 0) && filtered.length
+                      ? results.offset + 1 + "–" + (results.offset + filtered.length)
+                      : filtered.length}
+                  </small>
+                )}
+                <div className="actions">
+                  <select
+                    value={term ? searchOrder : order}
+                    aria-label="Sort items"
+                    onChange={(e) => (term ? setSearchOrder : setOrder)(e.target.value)}
+                  >
+                    {term && <option value="relevance">Relevance</option>}
+                    <option value="date">Recently updated</option>
+                    <option value="alpha">Title A–Z</option>
+                  </select>
+                  {view !== "Connections" && (
+                    <div className="toggle">
+                      <button
+                        className="icon"
+                        aria-label="Grid view"
+                        aria-pressed={!compact}
+                        onClick={() => setCompact(false)}
+                      >
+                        <LayoutGrid />
+                      </button>
+                      <button
+                        className="icon"
+                        aria-label="List view"
+                        aria-pressed={compact}
+                        onClick={() => setCompact(true)}
+                      >
+                        <List />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+              {results.pending ? (
+                <Loading label="Searching" />
+              ) : results.error ? (
+                <div className="empty">
+                  <p role="alert">{results.error}</p>
+                  <button className="outline" onClick={results.retry}>
+                    Retry search
+                  </button>
+                </div>
+              ) : filtered.length === 0 ? (
+                <div className="empty">
+                  <Library />
+                  <h2>
+                    {results.indexing
+                      ? "Waiting for the search index"
+                      : filteredView
+                        ? "No matching items"
+                        : "Nothing here yet"}
+                  </h2>
+                  {filteredView ? (
+                    <button className="text" onClick={() => select("Library", "", true)}>
+                      Clear filters
+                    </button>
+                  ) : readOnly ? (
+                    <p>This workspace is read-only.</p>
+                  ) : view === "Documents" ? (
+                    <button
+                      className="text"
+                      disabled={!!background}
+                      onClick={() => setTarget(null)}
+                    >
+                      <FileUp />
+                      Import your first document
+                    </button>
+                  ) : (
+                    <button className="text" onClick={() => setEditor(null)}>
+                      <Plus />
+                      Add {view === "Bookmarks" ? "a bookmark" : "your first item"}
+                    </button>
+                  )}
+                </div>
+              ) : view === "Connections" ? (
+                <Connections
+                  start={graphStart}
+                  readOnly={readOnly}
+                  links={graph}
+                  clear={() => select("Connections", "", true)}
+                  rows={filtered}
+                  all={items}
+                  edit={setEditor}
+                />
+              ) : (
+                <div className={compact ? "entries rows" : "entries grid"}>
+                  {compact && (
+                    <div className="columnNames" aria-hidden="true">
+                      <span>Name</span>
+                      <span>Tags</span>
+                      <span>Updated</span>
+                    </div>
+                  )}
+                  {filtered.map((item) => (
+                    <Entry
+                      key={item.id}
+                      item={item}
+                      open={() => setEditor(item)}
+                      explore={() => explore(item)}
+                      pick={setTag}
+                      match={mode === "hybrid" && term ? (item as Hit).matched_by : undefined}
+                      excerpt={
+                        "excerpt" in item && typeof item.excerpt === "string"
+                          ? item.excerpt
+                          : undefined
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+              {term && !results.pending && !results.error && <Pagination result={results} />}
+            </>
           )}
-          {term && !results.pending && !results.error && <Pagination result={results} />}
         </section>
       )}
       {target !== undefined && (
@@ -765,10 +835,14 @@ function LibraryView({
                 }
           }
           commit={(saved) => {
-            const rest = items.filter((i) => i.id !== editor?.id);
-            setItems(saved ? [saved, ...rest] : rest);
+            setItems((rows) => {
+              const rest = rows.filter((i) => i.id !== editor?.id);
+              return saved
+                ? [{ ...saved, review_on: rows.find((i) => i.id === saved.id)?.review_on }, ...rest]
+                : rest;
+            });
             setEditor(undefined);
-            select("Library", "", true);
+            if (!today) select("Library", "", true);
           }}
         />
       )}

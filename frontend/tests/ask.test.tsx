@@ -39,7 +39,7 @@ test("viewer opens the cited revision, sees the exact passage and can return", a
   global.fetch = async (url, init) => {
     calls.push(init?.method + " " + url);
     if (init?.method === "POST") {
-      assert.deepEqual(JSON.parse(String(init.body)), { question });
+      assert.deepEqual(JSON.parse(String(init.body)), { question, mode: "ask" });
       return Response.json(response);
     }
     return Response.json({
@@ -202,19 +202,25 @@ test("a missing answer is labeled under its own question", async () => {
   assert.ok(screen.getByRole("button", { name: /Events/ }));
 });
 
-test("three questions keep the draft and never send a request", async () => {
-  let calls = 0;
-  global.fetch = async () => {
-    calls++;
-    return Response.json(response);
+test("long reflections with several questions can be explored as one topic", async () => {
+  const draft = "When do I focus? What distracts me? Which habits should I keep?";
+  let submitted;
+  global.fetch = async (_, init) => {
+    submitted = JSON.parse(String(init?.body));
+    return Response.json({
+      status: "gathered",
+      indexing: 0,
+      sections: [
+        { question: draft, findings: [], passages: [cite, schedule], recurring: ["workshop"] },
+      ],
+    });
   };
   render(modal);
-  const draft = "When? Who? Why?";
   fireEvent.change(screen.getByLabelText("Question"), { target: { value: draft } });
   fireEvent.click(screen.getByLabelText("Ask question"));
-  await screen.findByText(/up to two questions/);
-  assert.ok(screen.getByDisplayValue(draft));
-  assert.equal(calls, 0);
+  await screen.findByText(/Across these sources/);
+  assert.deepEqual(submitted, { question: draft, mode: "ask" });
+  assert.ok(screen.getByText(/From your notes/));
 });
 test("only the selected source ID accompanies a follow-up, and a new topic clears it", async () => {
   const posts: unknown[] = [];
@@ -236,9 +242,9 @@ test("only the selected source ID accompanies a follow-up, and a new topic clear
   ask();
   await screen.findByLabelText("Follow-up source");
   assert.deepEqual(posts, [
-    { question },
-    { question: "Where is it?", context_id: 5 },
-    { question },
+    { question, mode: "ask" },
+    { question: "Where is it?", context_id: 5, mode: "ask" },
+    { question, mode: "ask" },
   ]);
 });
 
@@ -260,7 +266,7 @@ test("ambiguous answers require a source selection and a denied follow-up clears
   fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Where?" } });
   fireEvent.click(screen.getByLabelText("Ask question"));
   await screen.findByText("Access lost");
-  assert.deepEqual(body, { question: "Where?", context_id: 8 });
+  assert.deepEqual(body, { question: "Where?", context_id: 8, mode: "ask" });
   assert.equal(screen.queryByLabelText("Follow-up source"), null);
   assert.equal(screen.queryByText("Tuesday"), null);
 });
@@ -278,7 +284,10 @@ test("a suspended tab cannot submit an expired context", async () => {
   try {
     Date.now = () => now() + 301000;
     ask();
-    assert.deepEqual(posts, [{ question }, { question }]);
+    assert.deepEqual(posts, [
+      { question, mode: "ask" },
+      { question, mode: "ask" },
+    ]);
   } finally {
     Date.now = now;
   }

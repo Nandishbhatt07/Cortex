@@ -15,6 +15,7 @@ export type Item = Content & {
   id: number;
   workspace_id: number;
   updated_at: string;
+  review_on?: string | null;
   filename?: string | null;
 };
 export type View = "Library" | "Notes" | "Bookmarks" | "Documents" | "Connections";
@@ -61,6 +62,7 @@ export async function api<T>(
   method = "GET",
   data?: unknown,
   signal?: AbortSignal,
+  revision?: string,
 ): Promise<T> {
   const file = typeof File !== "undefined" && data instanceof File ? data : null;
   let response: Response;
@@ -69,14 +71,17 @@ export async function api<T>(
       method,
       cache: "no-store",
       credentials: "same-origin",
-      headers: file
-        ? {
-            "Content-Type": "application/octet-stream",
-            "X-Filename": encodeURIComponent(file.name),
-          }
-        : data
-          ? { "Content-Type": "application/json" }
-          : {},
+      headers: {
+        ...(revision ? { "X-Cortex-Revision": revision } : {}),
+        ...(file
+          ? {
+              "Content-Type": "application/octet-stream",
+              "X-Filename": encodeURIComponent(file.name),
+            }
+          : data
+            ? { "Content-Type": "application/json" }
+            : {}),
+      },
       body: file ?? JSON.stringify(data),
       signal: signal
         ? AbortSignal.any([signal, AbortSignal.timeout(15000)])

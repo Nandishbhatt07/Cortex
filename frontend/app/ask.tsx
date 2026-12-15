@@ -7,13 +7,23 @@ import {
   LoaderCircle,
   LockKeyhole,
 } from "lucide-react";
-import { api, collection, message, RequestError, Workspace } from "./library";
+import { QuickNote } from "./today";
+import { api, collection, message, RequestError, Workspace, Item } from "./library";
 import { Modal } from "./shared";
 
 type Citation = { note_id: number; title: string; at: string; fingerprint: string; quote: string };
 type Finding = { answer: string; citation: Citation };
-type Section = { question: string; findings: Finding[] };
-type Result = { indexing: number; status: "answered" | "insufficient"; sections: Section[] };
+type Section = {
+  question: string;
+  findings: Finding[];
+  passages?: Citation[];
+  recurring?: string[];
+};
+type Result = {
+  indexing: number;
+  status: "answered" | "insufficient" | "gathered";
+  sections: Section[];
+};
 type Evidence = {
   title: string;
   body: string;
@@ -27,6 +37,7 @@ const contextLifetime = 5 * 60 * 1000;
 function sourcesOf(result?: Result) {
   const sources = new Map<number, string>();
   for (const section of result?.sections ?? []) {
+    for (const citation of section.passages ?? []) sources.set(citation.note_id, citation.title);
     for (const { citation } of section.findings) sources.set(citation.note_id, citation.title);
   }
   return sources;
@@ -58,23 +69,28 @@ function Highlight({
 
 function AnswerSections({
   sections,
+  gathered,
   open,
   busy,
 }: {
   sections: Section[];
+  gathered: boolean;
   open: (citation: Citation) => void;
   busy: boolean;
 }) {
-  const citations = sections.flatMap((section) => section.findings.map((f) => f.citation));
+  const citations = sections.flatMap((section) => [
+    ...section.findings.map((f) => f.citation),
+    ...(section.passages ?? []),
+  ]);
   const ids = Array.from(new Set(citations.map((c) => c.note_id)));
   const paired = sections.length > 1;
   return (
     <div className="askAnswer" aria-live="polite">
       <h3>
-        {paired ? "Two questions" : "Answer"} · {ids.length}{" "}
+        {gathered ? "From your notes" : paired ? "Two questions" : "Answer"} · {ids.length}{" "}
         {ids.length === 1 ? "source" : "sources"}
       </h3>
-      {sections.map(({ question, findings }, index) => {
+      {sections.map(({ question, findings, passages, recurring }, index) => {
         const groups = new Map<string, Citation[]>();
         for (const { answer, citation } of findings) {
           const group = groups.get(answer);
@@ -84,7 +100,16 @@ function AnswerSections({
         return (
           <section key={index} className="askSection">
             <h4>{question}</h4>
-            {!findings.length && <p>I couldn’t find enough evidence for this question.</p>}
+            {!!recurring?.length && (
+              <p className="recurring">Across these sources · {recurring.join(" · ")}</p>
+            )}
+            {!findings.length && !gathered && (
+              <p>
+                {passages?.length
+                  ? "No direct answer. These passages may help."
+                  : "I couldn’t find enough evidence for this question."}
+              </p>
+            )}
             {groups.size > 1 && (
               <p className="compareNotice">
                 The wording differs across sources. Compare the passages below.
@@ -110,6 +135,20 @@ function AnswerSections({
                 ))}
               </div>
             ))}
+            {!!findings.length && !!passages?.length && <h4>Related writing</h4>}
+            {passages?.map((cite) => (
+              <div className="askEvidence passage" key={cite.note_id}>
+                <blockquote>{cite.quote}</blockquote>
+                <button className="askSource" onClick={() => open(cite)} disabled={busy}>
+                  <FileText />
+                  <span>
+                    {cite.title}
+                    <small>Open source · {new Date(cite.at).toLocaleDateString()}</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              </div>
+            ))}
           </section>
         );
       })}
@@ -117,7 +156,18 @@ function AnswerSections({
   );
 }
 
-export function Ask({ space, close }: { space: Workspace; close: () => void }) {
+export function Ask({
+  space,
+  close,
+  saved,
+}: {
+  space: Workspace;
+  close: () => void;
+  saved?: (item: Item) => void;
+}) {
+  const [gather, setGather] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const modified = useRef(false);
   const [contextId, setContextId] = useState<number>();
   const [expires, setExpires] = useState(0);
   const [question, setQuestion] = useState("");
@@ -130,6 +180,7 @@ export function Ask({ space, close }: { space: Workspace; close: () => void }) {
   useEffect(() => () => request.current?.abort(), []);
 
   const sources = sourcesOf(result);
+  const hasPassages = result?.sections?.some((s) => s.passages?.length);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!expires) return;
@@ -153,10 +204,6 @@ export function Ask({ space, close }: { space: Workspace; close: () => void }) {
   async function run(prompt: string, cite?: Citation) {
     const value = prompt.trim();
     if ((!value && !cite) || busy) return;
-    if (!cite && value.split(/(?<=\?)\s+/).length > 2) {
-      setError("Ask up to two questions at a time.");
-      return;
-    }
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
@@ -177,15 +224,22 @@ export function Ask({ space, close }: { space: Workspace; close: () => void }) {
         const row = await api<Result>(
           "/api/workspaces/" + space.id + "/ask",
           "POST",
-          { question: value, context_id: expires > Date.now() ? contextId : undefined },
+          {
+            question: value,
+            mode: gather ? "gather" : "ask",
+            context_id: !gather && expires > Date.now() ? contextId : undefined,
+          },
           signal,
         );
         if (!signal.aborted) {
           setResult(row);
           const ids = Array.from(sourcesOf(row).keys());
-          setContextId(ids.length === 1 ? ids[0] : undefined);
-          setExpires(ids.length ? Date.now() + contextLifetime : 0);
-          if (row.status === "answered") setQuestion("");
+          const direct = Array.from(
+            new Set(row.sections?.flatMap((s) => s.findings.map((f) => f.citation.note_id)) ?? []),
+          );
+          setContextId(direct.length === 1 ? direct[0] : ids.length === 1 ? ids[0] : undefined);
+          setExpires(!gather && ids.length ? Date.now() + contextLifetime : 0);
+          if (row.status !== "insufficient" || ids.length) setQuestion("");
           else if (contextId && row.sections?.length === 1) setQuestion(row.sections[0].question);
         }
       }
@@ -198,6 +252,42 @@ export function Ask({ space, close }: { space: Workspace; close: () => void }) {
     }
   }
 
+  if (writing && result && saved) {
+    const cancel = () => {
+      if (!modified.current || confirm("Discard your changes to this linked note?")) {
+        modified.current = false;
+        setWriting(false);
+      }
+    };
+    const text = result.sections
+      .map((section) =>
+        [
+          section.question,
+          ...section.findings.map((f) => f.answer + " — " + f.citation.title),
+          ...(section.passages ?? []).map((p) => p.quote + " — " + p.title),
+        ].join("\n\n"),
+      )
+      .join("\n\n");
+    return (
+      <Modal title="Linked note" close={cancel}>
+        <p className="linkedIntro">
+          Edit this draft or write your own reflection. The original items will appear as links.
+        </p>
+        <QuickNote
+          space={space}
+          sources={Array.from(sources.keys())}
+          initial={text}
+          saved={saved}
+          dirty={(dirty) => {
+            modified.current = dirty;
+          }}
+        />
+        <button className="text cancelDraft" onClick={cancel}>
+          <ArrowLeft /> Back
+        </button>
+      </Modal>
+    );
+  }
   if (source) {
     return (
       <Modal title="Source version" close={close}>
@@ -240,6 +330,23 @@ export function Ask({ space, close }: { space: Workspace; close: () => void }) {
             </button>
           )}
         </div>
+        <div className="askTabs">
+          {["Ask", "Gather notes"].map((name, index) => (
+            <button
+              key={name}
+              disabled={!!busy}
+              aria-pressed={gather === !!index}
+              onClick={() => {
+                if (gather !== !!index) {
+                  clearContext();
+                  setGather(!!index);
+                }
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
         {expires > 0 && sources.size > 0 && (
           <label className="followSource">
             Follow-up source
@@ -275,13 +382,19 @@ export function Ask({ space, close }: { space: Workspace; close: () => void }) {
                 void run(question);
               }
             }}
-            maxLength={256}
-            placeholder={contextId ? "Ask a follow-up" : "Ask about your workspace"}
+            maxLength={1800}
+            placeholder={
+              gather
+                ? "What topic are you thinking about?"
+                : contextId
+                  ? "Ask a follow-up"
+                  : "Ask about your workspace"
+            }
             value={question}
             readOnly={!!busy}
             onChange={(e) => {
               setQuestion(e.target.value);
-              if (result?.status === "insufficient") clearContext();
+              if (result?.status === "insufficient" && !hasPassages) clearContext();
               setError("");
             }}
           />
@@ -301,7 +414,11 @@ export function Ask({ space, close }: { space: Workspace; close: () => void }) {
         )}
         {error && <p role="alert">{error}</p>}
         {!busy && !error && !result && (
-          <p>Ask one or two factual questions. Answers link to passages in your saved items.</p>
+          <p>
+            {gather
+              ? "Find ideas across your workspace and bring them together in one linked note."
+              : "Ask in your own words. Open any source to check the answer."}
+          </p>
         )}
         {result?.status === "answered" && (
           <p className="followHint">
@@ -312,14 +429,20 @@ export function Ask({ space, close }: { space: Workspace; close: () => void }) {
                 : "Select a source for a short follow-up, or ask a full question."}
           </p>
         )}
-        {result?.status === "answered" && (
+        {result && (result.status === "answered" || hasPassages) && (
           <AnswerSections
+            gathered={gather || result.status === "gathered"}
             sections={result.sections}
             busy={!!busy}
             open={(cite) => void run(question, cite)}
           />
         )}
-        {result?.status === "insufficient" && !result.indexing && (
+        {!!sources.size && saved && space.role !== "viewer" && (
+          <button className="outline" disabled={!!busy} onClick={() => setWriting(true)}>
+            Make a linked note
+          </button>
+        )}
+        {result?.status === "insufficient" && !hasPassages && !result.indexing && (
           <div role="status">
             <strong>I couldn’t find enough evidence.</strong>
             <p>Try a more specific question or search the library for related passages.</p>

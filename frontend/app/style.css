@@ -2001,3 +2001,389 @@ dialog:has(.askFinding + .askFinding) {
     line-height: 1.55;
   }
 }
+/* A space to write. Library and search retain their denser table layout. */
+nav[aria-label="Library views"] {
+  margin-top: 18px;
+}
+.journal {
+  max-width: 750px;
+  margin: 10px auto 0;
+}
+.dayTitle,
+.recentHeading,
+.journalRow,
+.jotActions,
+.jotActions label,
+.memory h2,
+.askTabs {
+  display: flex;
+  align-items: center;
+}
+.dayTitle,
+.recentHeading {
+  justify-content: space-between;
+}
+.dayTitle {
+  margin-bottom: 22px;
+  align-items: baseline;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.dayTitle h1 {
+  font:
+    normal clamp(35px, 3.7vw, 46px)/1.1 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+}
+.dayTitle time {
+  font-size: 14px;
+}
+.jot {
+  padding: 20px 0 15px;
+  border-block: 1px solid var(--line);
+}
+.jot:focus-within {
+  border-bottom-color: #8c897f;
+}
+.jot textarea {
+  margin: 0;
+  padding: 0 0 10px;
+  border: 0;
+  outline: none;
+  background: none;
+  resize: none;
+  font:
+    19px/1.6 Georgia,
+    serif;
+  min-height: 92px;
+  max-height: 38vh;
+  field-sizing: content;
+}
+.jot textarea::placeholder {
+  color: #76756b;
+}
+.jotActions {
+  gap: 14px;
+}
+.jotActions label {
+  position: relative;
+  cursor: pointer;
+  gap: 6px;
+  margin: 0;
+  color: #636258;
+  font-size: 13px;
+  font-weight: 500;
+}
+.jotActions label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.jotActions label:hover,
+.jotActions .scheduled {
+  color: var(--accent);
+}
+.jotActions input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  padding: 0;
+  height: 100%;
+  cursor: pointer;
+}
+.jotActions input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.jotActions small {
+  border-left: 1px solid var(--line);
+  padding-left: 14px;
+}
+.jotActions .primary {
+  font-size: 13px;
+  padding: 6px 17px;
+  margin-left: auto;
+  background: #33342f;
+  cursor: pointer;
+}
+.jotActions .primary:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+.jotActions .primary:hover:not(:disabled) {
+  background: var(--accent);
+}
+.saveTo {
+  display: block;
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+.journal > section {
+  margin-top: 32px;
+}
+.journal h2 {
+  font-size: 16px;
+  font-weight: 605;
+  letter-spacing: -0.02em;
+}
+.journal .lucide,
+.jotActions .lucide {
+  height: 16px;
+  width: 16px;
+  color: #77776f;
+}
+.recentHeading {
+  margin-bottom: 8px;
+}
+.recentHeading button,
+.later summary {
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+  font-weight: 470;
+}
+.later {
+  margin: 18px 0 8px;
+}
+.later summary {
+  padding: 4px 0;
+}
+.journalRow {
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+  gap: 3px;
+  padding: 5px 0;
+}
+.journalTitle {
+  min-width: 0;
+  flex: 1;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 495;
+  padding: 9px 0;
+  gap: 11px;
+}
+.journalTitle span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.journalRow time {
+  margin: 0 12px;
+}
+.journalRow .icon {
+  padding: 7px;
+}
+.journalRow .icon:hover svg,
+.journalTitle:hover,
+.recentHeading button:hover,
+.memory button:hover strong {
+  color: var(--accent);
+}
+.journalRow .finish svg {
+  color: #287556;
+}
+.memory {
+  border-left: 2px solid #b76c4b;
+  padding: 1px 0 1px 17px;
+}
+.memory h2 {
+  font-size: 13px;
+  color: #855039;
+  gap: 6px;
+  font-weight: 540;
+  letter-spacing: 0;
+}
+.memory h2 .lucide {
+  color: inherit;
+}
+.memory button {
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.memory strong {
+  display: block;
+  margin-top: 9px;
+  font-weight: 580;
+  font-size: 15px;
+}
+.memory button span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 2px;
+  font-weight: 420;
+  color: var(--muted);
+  font-size: 14px;
+}
+.askTabs {
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.askTabs button {
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 3px 0 8px;
+  color: var(--muted);
+  font-weight: 520;
+}
+.askTabs button[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+.passage {
+  margin-top: 16px;
+}
+.passage blockquote {
+  margin-bottom: 6px;
+}
+.linkedIntro,
+.cancelDraft {
+  margin: 16px 0;
+}
+@media (max-height: 680px) {
+  nav[aria-label="Library views"] {
+    margin-top: 8px;
+  }
+  .journal {
+    margin-top: 2px;
+  }
+  .dayTitle {
+    margin-bottom: 15px;
+  }
+  .journal > section {
+    margin-top: 24px;
+  }
+  .jot textarea {
+    min-height: 58px;
+  }
+}
+@media (max-width: 555px) {
+  .dayTitle time {
+    font-size: 12px;
+  }
+  .jot {
+    padding-block: 16px;
+  }
+  .jotActions small {
+    display: none;
+  }
+  .journalRow {
+    gap: 0;
+  }
+  .journalRow .icon {
+    padding: 9px 6px;
+  }
+  .journalRow time {
+    margin: 0 5px;
+    font-size: 11px;
+  }
+  .journalTitle {
+    gap: 6px;
+  }
+  .journalTitle .lucide {
+    display: none;
+  }
+  .journal > section {
+    margin-top: 27px;
+  }
+}
+.jotActions .addTask {
+  font-size: 13px;
+  color: #636258;
+  font-weight: 500;
+  gap: 5px;
+}
+.jotActions .addTask:hover {
+  color: var(--accent);
+}
+.recall {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.recall h3 {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 510;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.suggestLink {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 7px 0;
+  text-align: left;
+  color: var(--muted);
+  font-size: 12px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.suggestLink:hover,
+.suggestLink[aria-pressed="true"] {
+  color: var(--accent);
+}
+.suggestLink span {
+  min-width: 0;
+  flex: 1;
+}
+.suggestLink b,
+.suggestLink small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.suggestLink b {
+  font-weight: 530;
+  font-size: 14px;
+  color: var(--ink);
+}
+.journal .tasks {
+  margin-block: 26px;
+}
+.tasks h2 {
+  margin-bottom: 7px;
+}
+.tasks > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-block: 6px;
+}
+.tasks input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  margin: 0;
+  flex-shrink: 0;
+  align-self: center;
+}
+.tasks button {
+  text-align: left;
+  font-weight: 440;
+  overflow-wrap: anywhere;
+}
+.tasks button:hover {
+  text-decoration: underline;
+}
+.recurring {
+  margin-bottom: 14px;
+  font-size: 13px;
+  color: #805238;
+}
+@media (max-width: 555px) {
+  .jot textarea {
+    font-size: 18px;
+  }
+  .journal .tasks button {
+    font-size: 14px;
+  }
+}

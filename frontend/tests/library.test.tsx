@@ -1,7 +1,7 @@
 import "./browser.mjs";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ImportDialog, VersionHistory } from "../app/documents";
 import { Editor } from "../app/editor";
 import { Dashboard } from "../app/dashboard";
@@ -400,4 +400,136 @@ test("changing workspaces drops the answer and its follow-up context", async () 
   fireEvent.click(screen.getByLabelText("Ask Cortex"));
   assert.equal(screen.queryByLabelText("Follow-up source"), null);
   assert.equal(screen.queryByText("Lincoln"), null);
+});
+test("a quick note survives a failed save and retries with its original request ID", async () => {
+  const posts: string[] = [];
+  global.fetch = async (path, init) => {
+    if (String(path).endsWith("/notes")) return Response.json([]);
+    assert.equal(path, "/api/workspaces/1/quick");
+    posts.push(String(init?.body));
+    if (posts.length === 1) throw new Error("offline");
+    return Response.json(row);
+  };
+  render(dashboard);
+  const input = (await screen.findByLabelText("Quick note")) as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: "Trees" } });
+  fireEvent.click(screen.getByText("Save"));
+  await screen.findByRole("alert");
+  assert.equal(input.value, "Trees");
+  fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
+  await screen.findByRole("button", { name: "Open Trees" });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0], posts[1]);
+  assert.equal(input.value, "");
+});
+
+test("review completion leaves the original note in recent items", async () => {
+  const calls: string[] = [];
+  global.fetch = async (path, init) => {
+    if (String(path).endsWith("/notes"))
+      return Response.json([{ ...row, review_on: "2020-01-01" }]);
+    calls.push(String(path) + " " + init?.body);
+    return Response.json({ review_on: null });
+  };
+  render(dashboard);
+  fireEvent.click(await screen.findByRole("button", { name: "Finish review of Trees" }));
+  await new Promise((resolve) => setImmediate(resolve));
+  await waitFor(() => assert.ok(!screen.queryByText("For review")));
+  assert.ok(screen.getByText("Trees"));
+  assert.deepEqual(calls, ['/api/workspaces/1/notes/10/review {"review_on":null}']);
+});
+
+test("a topic becomes an editable linked note only on explicit save", async () => {
+  const calls: unknown[] = [];
+  global.fetch = async (path, init) => {
+    if (String(path).endsWith("/notes")) return Response.json([row]);
+    const data = JSON.parse(String(init?.body));
+    calls.push(data);
+    if (String(path).endsWith("/ask"))
+      return Response.json({
+        status: "gathered",
+        indexing: 0,
+        sections: [
+          {
+            question: data.question,
+            findings: [],
+            passages: [{ note_id: 10, title: "Trees", quote: "Traversal", at: row.updated_at }],
+          },
+        ],
+      });
+    assert.deepEqual(data.sources, [10]);
+    assert.equal(data.text, "Try a tree traversal");
+    return Response.json({ ...row, id: 13, title: data.text });
+  };
+  render(dashboard);
+  fireEvent.click(await screen.findByLabelText("Ask Cortex"));
+  fireEvent.click(screen.getByText("Gather notes"));
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: "graphs" } });
+  fireEvent.click(screen.getByLabelText("Ask question"));
+  fireEvent.click(await screen.findByText("Make a linked note"));
+  assert.deepEqual(calls, [{ question: "graphs", mode: "gather" }]);
+  const field = screen.getByLabelText("Connected note") as HTMLTextAreaElement;
+  assert.match(field.value, /Traversal/);
+  fireEvent.change(field, { target: { value: "Try a tree traversal" } });
+  fireEvent.click(screen.getByText("Save linked note"));
+  await screen.findByText("Try a tree traversal");
+  assert.equal(calls.length, 2);
+});
+test("writing surfaces earlier notes and only checked sources are linked on save", async () => {
+  const writes: { sources: number[] }[] = [];
+  global.fetch = async (path, init) => {
+    if (String(path).endsWith("/notes")) return Response.json([row, link]);
+    const data = JSON.parse(String(init?.body));
+    if (String(path).endsWith("/ask"))
+      return Response.json({
+        sections: [
+          {
+            passages: [
+              { note_id: 10, title: "Trees", quote: "Traversal" },
+              { note_id: 11, title: "NetworkX", quote: "Graph toolbox" },
+            ],
+          },
+        ],
+      });
+    writes.push(data);
+    return Response.json({ ...row, id: 20, title: data.text });
+  };
+  render(dashboard);
+  const field = await screen.findByLabelText("Quick note");
+  fireEvent.change(field, { target: { value: "I need a better way to traverse a graph." } });
+  const suggestion = await screen.findByRole(
+    "button",
+    { name: /Trees Traversal Link/ },
+    { timeout: 3000 },
+  );
+  assert.equal(writes.length, 0);
+  fireEvent.click(suggestion);
+  fireEvent.click(screen.getByText("Save"));
+  await screen.findByText("I need a better way to traverse a graph.");
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].sources, [10]);
+});
+
+test("finishing a task changes only its own line and keeps concurrent edits safe", async () => {
+  const body = "Sprint\n- [ ] Test backups\n- [ ] Review logs";
+  let calls = 0;
+  global.fetch = async (path, init) => {
+    if (String(path).endsWith("/notes")) return Response.json([{ ...row, body }]);
+    calls++;
+    assert.equal(init?.method, "PUT");
+    assert.equal(new Headers(init.headers).get("X-Cortex-Revision"), row.updated_at);
+    const data = JSON.parse(String(init.body));
+    assert.equal(data.body, "Sprint\n- [ ] Test backups\n- [x] Review logs");
+    if (calls === 1) return Response.json({ detail: "Another edit" }, { status: 409 });
+    return Response.json({ ...row, ...data });
+  };
+  render(dashboard);
+  const checkbox = await screen.findByLabelText("Complete Review logs");
+  fireEvent.click(checkbox);
+  await screen.findByText("Another edit");
+  assert.equal((checkbox as HTMLInputElement).checked, false);
+  fireEvent.click(checkbox);
+  await waitFor(() => assert.ok(!screen.queryByLabelText("Complete Review logs")));
+  assert.ok(screen.getByLabelText("Complete Test backups"));
+  assert.equal(calls, 2);
 });
