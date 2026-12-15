@@ -12,10 +12,9 @@ import { api, collection, message, RequestError, Workspace } from "./library";
 import { Modal } from "./shared";
 
 type Citation = { note_id: number; title: string; at: string; fingerprint: string; quote: string };
-type Result = { indexing: number } & (
-  | { status: "answered"; answer: string; citation: Citation }
-  | { status: "insufficient"; answer: null; citation: null }
-);
+type Finding = { answer: string; citation: Citation };
+type Section = { question: string; findings: Finding[] };
+type Result = { indexing: number; status: "answered" | "insufficient"; sections: Section[] };
 type Evidence = {
   title: string;
   body: string;
@@ -29,6 +28,7 @@ const samples = [
   "Which search methods should I compare in a maze?",
   "How do I start building a knowledge map?",
 ];
+const pair = samples[2] + " " + samples[0];
 
 function Highlight({
   text,
@@ -54,6 +54,68 @@ function Highlight({
   );
 }
 
+function AnswerSections({
+  sections,
+  open,
+  busy,
+}: {
+  sections: Section[];
+  open: (citation: Citation) => void;
+  busy: boolean;
+}) {
+  const citations = sections.flatMap((section) => section.findings.map((f) => f.citation));
+  const ids = Array.from(new Set(citations.map((c) => c.note_id)));
+  const paired = sections.length > 1;
+  return (
+    <div className="askAnswer" aria-live="polite">
+      <h3>
+        <Sparkles />
+        {paired ? "Two questions" : "Answer"} · {ids.length}{" "}
+        {ids.length === 1 ? "source" : "sources"}
+      </h3>
+      {sections.map(({ question, findings }, index) => {
+        const groups = new Map<string, Citation[]>();
+        for (const { answer, citation } of findings) {
+          const group = groups.get(answer);
+          if (group) group.push(citation);
+          else groups.set(answer, [citation]);
+        }
+        return (
+          <section key={index} className="askSection">
+            {paired && <h4>{question}</h4>}
+            {!findings.length && <p>I couldn’t find enough evidence for this question.</p>}
+            {groups.size > 1 && (
+              <p className="compareNotice">
+                The wording differs across sources. Compare the passages below.
+              </p>
+            )}
+            {Array.from(groups, ([answer, sources]) => (
+              <div key={answer} className="askFinding">
+                <strong>{answer}</strong>
+                {sources.map((cite) => (
+                  <div className="askEvidence" key={cite.note_id}>
+                    <blockquote>
+                      <Highlight text={cite.quote} match={answer} />
+                    </blockquote>
+                    <button className="askSource" onClick={() => open(cite)} disabled={busy}>
+                      {ids.length > 1 ? <b>{ids.indexOf(cite.note_id) + 1}</b> : <FileText />}
+                      <span>
+                        {cite.title}
+                        <small>Open source · {new Date(cite.at).toLocaleDateString()}</small>
+                      </span>
+                      <ChevronRight />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Ask({
   space,
   demo,
@@ -65,7 +127,7 @@ export function Ask({
 }) {
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState<Result>();
-  const [source, setSource] = useState<Evidence>();
+  const [source, setSource] = useState<Evidence & { quote: string }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const request = useRef<AbortController | null>(null);
@@ -75,6 +137,10 @@ export function Ask({
   async function run(prompt: string, cite?: Citation) {
     const value = prompt.trim();
     if (!value || busy) return;
+    if (!cite && value.split(/(?<=\?)\s+/).length > 2) {
+      setError("Ask up to two questions at a time.");
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
@@ -89,7 +155,7 @@ export function Ask({
           undefined,
           signal,
         );
-        if (!signal.aborted) setSource(row);
+        if (!signal.aborted) setSource({ ...row, quote: cite.quote });
       } else {
         setQuestion(value);
         setResult(undefined);
@@ -110,7 +176,7 @@ export function Ask({
     }
   }
 
-  if (source && result?.citation) {
+  if (source) {
     return (
       <Modal title="Source version" close={close}>
         <section className="askPanel">
@@ -126,7 +192,7 @@ export function Ask({
             {source.filename && <p>{source.filename}</p>}
           </div>
           <div className="sourceBody" tabIndex={0}>
-            <Highlight text={source.body} match={result.citation.quote} focus />
+            <Highlight text={source.body} match={source.quote} focus />
           </div>
         </section>
       </Modal>
@@ -186,7 +252,12 @@ export function Ask({
           !result &&
           (demo ? (
             <div className="askSamples">
-              <h3>Try a question</h3>
+              <h3>Try two questions together</h3>
+              <button className="askPair" onClick={() => void run(pair)}>
+                {pair}
+                <ChevronRight />
+              </button>
+              <h3>Ask one question</h3>
               {samples.map((q) => (
                 <button key={q} onClick={() => void run(q)}>
                   {q}
@@ -196,32 +267,16 @@ export function Ask({
             </div>
           ) : (
             <p>
-              Ask for a specific detail in your notes, bookmarks or documents. Each answer includes
-              the passage it came from.
+              Ask one or two questions about your notes, bookmarks or documents. Separate them with
+              a question mark and a space. Each answer links to its source.
             </p>
           ))}
         {result?.status === "answered" && (
-          <div className="askAnswer" aria-live="polite">
-            <h3>
-              <Sparkles /> Answer
-            </h3>
-            <strong>{result.answer}</strong>
-            <blockquote>
-              <Highlight text={result.citation.quote} match={result.answer} />
-            </blockquote>
-            <button
-              className="askSource"
-              onClick={() => void run(question, result.citation)}
-              disabled={!!busy}
-            >
-              <FileText />
-              <span>
-                {result.citation.title}
-                <small>Open source · {new Date(result.citation.at).toLocaleDateString()}</small>
-              </span>
-              <ChevronRight />
-            </button>
-          </div>
+          <AnswerSections
+            sections={result.sections}
+            busy={!!busy}
+            open={(cite) => void run(question, cite)}
+          />
         )}
         {result?.status === "insufficient" && !result.indexing && (
           <div role="status">

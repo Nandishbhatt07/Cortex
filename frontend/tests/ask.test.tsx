@@ -14,7 +14,16 @@ const cite = {
   quote: "Workshop on Tuesday.",
   fingerprint: "c".repeat(64),
 };
-const response = { status: "answered", answer: "Tuesday", citation: cite, indexing: 0 };
+const tuesday = { answer: "Tuesday", citation: cite };
+const response = { status: "answered", sections: [{ question, findings: [tuesday] }], indexing: 0 };
+const schedule = {
+  ...cite,
+  note_id: 8,
+  title: "Schedule",
+  quote: "Moved to Friday.",
+  fingerprint: "b".repeat(64),
+};
+
 const original = global.fetch;
 afterEach(() => {
   cleanup();
@@ -119,4 +128,89 @@ test("Enter submits a question and Shift+Enter leaves the draft open", async () 
   fireEvent.keyDown(field, { key: "Enter" });
   await screen.findByRole("button", { name: /Events/ });
   assert.equal(count, 1);
+});
+
+test("compare different answers, open the second source and return to both", async () => {
+  const requests: string[] = [];
+  global.fetch = async (url, init) => {
+    requests.push(String(url));
+    if (init?.method === "POST")
+      return Response.json({
+        ...response,
+        sections: [{ question, findings: [tuesday, { answer: "Friday", citation: schedule }] }],
+      });
+    return Response.json({
+      title: schedule.title,
+      updated_at: schedule.at,
+      body: "Correction. " + schedule.quote,
+      archived: true,
+    });
+  };
+  render(modal);
+  ask();
+  await screen.findByText(/wording differs/);
+  fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
+  await screen.findByText(/Archived version/);
+  assert.ok(requests[1].includes("/notes/8/evidence?"));
+  assert.ok(requests[1].includes("fingerprint=" + schedule.fingerprint));
+  assert.equal(document.querySelector("mark")?.textContent, schedule.quote);
+  fireEvent.click(screen.getByText("Back to answer"));
+  assert.deepEqual(
+    Array.from(document.querySelectorAll("strong"), (e) => e.textContent),
+    ["Tuesday", "Friday"],
+  );
+});
+
+test("identical answers share a heading and retain both citations", async () => {
+  global.fetch = async () =>
+    Response.json({
+      ...response,
+      sections: [
+        {
+          question,
+          findings: [
+            tuesday,
+            { answer: "Tuesday", citation: { ...schedule, quote: "Starts Tuesday." } },
+          ],
+        },
+      ],
+    });
+  render(modal);
+  ask();
+  await screen.findByText(/2 sources/);
+  assert.equal(document.querySelectorAll("strong").length, 1);
+  assert.ok(screen.getByRole("button", { name: /Schedule/ }));
+  assert.ok(screen.getByRole("button", { name: /Events/ }));
+  assert.equal(screen.queryByText(/wording differs/), null);
+});
+
+test("a missing answer is labeled under its own question", async () => {
+  global.fetch = async () =>
+    Response.json({
+      ...response,
+      sections: [response.sections[0], { question: "Who is the organizer?", findings: [] }],
+    });
+  render(modal);
+  fireEvent.change(screen.getByLabelText("Question"), {
+    target: { value: question + " Who is the organizer?" },
+  });
+  fireEvent.click(screen.getByLabelText("Ask question"));
+  await screen.findByText(/evidence for this question/);
+  assert.ok(screen.getByText("Who is the organizer?"));
+  assert.ok(screen.getByRole("button", { name: /Events/ }));
+});
+
+test("three questions keep the draft and never send a request", async () => {
+  let calls = 0;
+  global.fetch = async () => {
+    calls++;
+    return Response.json(response);
+  };
+  render(modal);
+  const draft = "When? Who? Why?";
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: draft } });
+  fireEvent.click(screen.getByLabelText("Ask question"));
+  await screen.findByText(/up to two questions/);
+  assert.ok(screen.getByDisplayValue(draft));
+  assert.equal(calls, 0);
 });

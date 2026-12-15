@@ -1772,3 +1772,76 @@ header .askButton {
     padding-inline: 9px;
   }
 }
+.askSamples .askPair {
+  margin-bottom: 17px;
+  background: #f6f4ff;
+  color: #4f37a4;
+}
+.askSection {
+  margin-top: 10px;
+}
+.askSection + .askSection,
+.askFinding + .askFinding {
+  margin-top: 17px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+.askSection h4 {
+  margin: 0 0 7px;
+  font-weight: 550;
+  color: #585970;
+}
+.askSection h4 + .askFinding strong {
+  margin: 3px 0 9px;
+  font-size: 19px;
+}
+.askEvidence + .askEvidence {
+  margin-top: 14px;
+}
+.askSection .compareNotice {
+  border-radius: 9px;
+  padding: 9px 12px;
+  margin: 10px 0;
+  font-size: 13px;
+  background: #fff5dd;
+  color: #78480b;
+}
+.askSource b {
+  background: var(--pale);
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+dialog:has(.askSection + .askSection),
+dialog:has(.askEvidence + .askEvidence),
+dialog:has(.askFinding + .askFinding) {
+  width: min(94%, 660px);
+}
+
+@media (min-width: 660px) and (max-height: 735px) {
+  dialog:has(.askSection + .askSection) {
+    padding-block: 15px;
+  }
+  .askPanel:has(.askSection + .askSection) {
+    margin-top: 4px;
+    gap: 10px;
+  }
+  .askSection .askSource {
+    padding: 8px 11px;
+  }
+  .askSection .askSource span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 10px;
+  }
+  .askSection + .askSection {
+    margin-top: 10px;
+    padding-top: 10px;
+  }
+  .askSection blockquote {
+    margin-bottom: 8px;
+    line-height: 1.55;
+  }
+}

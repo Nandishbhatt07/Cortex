@@ -1,6 +1,6 @@
 # Ask Cortex
 
-Ask a short factual question in English about the active workspace. A result has one answer, one excerpt and one link to the exact item revision. Search filters from the library view don’t limit the question. The model reads indexed note bodies, bookmark descriptions and extracted document text. It never fetches a bookmarked site.
+Ask a short factual question in English about the active workspace. Each finding pairs an answer with a passage and a link to the exact item revision. Version 0.11 adds [source comparisons and paired questions](11-compare-sources.md). Search filters from the library view don’t limit the question. The model reads indexed note bodies, bookmark descriptions and extracted document text. It never fetches a bookmarked site.
 
 ## Run the demo
 
@@ -19,9 +19,9 @@ Choose **Explore a sample library**, let the worker index the items, then open *
 ## How an answer is selected
 
 1. `POST /api/workspaces/{workspace_id}/ask` takes a JSON body such as `{"question":"When is the Atlas workshop?"}`. A valid session and a workspace read grant are required. The API rejects blank questions and limits input to 256 characters.
-2. Reuse [hybrid retrieval](08-hybrid-search.md) on that workspace. Inspect up to three items in fused rank order. Require an indexed body passage with cosine similarity of at least 0.36. This is a starting heuristic. The fusion score measures rank agreement and has no calibrated probability interpretation.
+2. Reuse [hybrid retrieval](08-hybrid-search.md) on that workspace. Inspect up to three items per question in fused rank order. Require an indexed body passage with cosine similarity of at least 0.36. This is a starting heuristic. The fusion score measures rank agreement and has no calibrated probability interpretation.
 3. Release the membership lock after retrieval. For each eligible passage separately, ask the local model whether it can answer the question. A positive verdict permits a second pass to propose a short answer. The same model performs both tasks, so their errors can be correlated.
-4. Accept the first proposal that appears in the passage at word boundaries, ignoring case and trimming surrounding quotation marks or a final period. Copy the original characters into the answer. The server picks the source and verifies the quote occurs in its body. Recheck the session, permission and source revision before returning the result.
+4. Accept each proposal that appears in the passage at word boundaries, ignoring case and trimming surrounding quotation marks or a final period. Copy the original characters into the answer. The server picks the source and verifies the quote occurs in its body. Recheck the session, permission and source revision before returning the result.
 5. If no answer passes, return `insufficient` with null answer and citation. The `indexing` count warns about pending work. A newly imported or edited source may only become eligible on a later request.
 
 Each application process handles one question at a time. The runtime checks a 12-second deadline between decoding steps, skips prompts longer than 512 tokens, and allows up to 48 output tokens per pass. This is a cooperative limit. A slow individual inference call can overrun it. A busy process returns 429, missing or unreadable models return 503, and a decoding timeout returns 504. Search by keyword remains available.
@@ -34,7 +34,7 @@ This read checks the current workspace grant again. The query considers the curr
 
 ## Failure cases and limits
 
-- The model can select the wrong phrase, miss negation, or abstain despite relevant evidence. In a local probe it found Tuesday in a workshop announcement but missed room 307 in the same sentence. Check the quote before relying on a result. Conflicting sources and multi-document synthesis are outside this version.
+- The model can select the wrong phrase, miss negation, or abstain despite relevant evidence. In a local probe it found Tuesday in a workshop announcement but missed room 307 in the same sentence. Check the quote before relying on a result. The comparison view preserves differing answers for review. Cortex does not determine which source is correct or synthesize a new claim.
 - Common English instruction overrides in a question, title or source body are filtered. That heuristic can reject genuine material and miss disguised instructions. The model has no tools, sees one passage at a time, and cannot set citation IDs or execute actions. React renders text as text. A malicious author can still write false information.
 - Exact copying is a provenance check. It cannot prove that an answer follows logically from the source. The demo cases are regression checks, not an accuracy estimate. Before tuning the threshold, label fresh questions including unanswerable ones. Measure wrong answers and unnecessary abstentions separately.
 
@@ -49,7 +49,7 @@ npm.cmd test
 Pop-Location
 ```
 
-Two backend tests exercise the real models. The other answer tests control model outputs to reproduce failure paths with PostgreSQL, including document replacement, deletion during decoding, permission loss, an injected document, tampering, a made-up span and model errors. The browser component tests cover a read-only viewer, a revoked citation, cancellation, keyboard submission, pending indexing and retry after failure.
+Four backend tests exercise the real models. The other answer tests control model outputs to reproduce failure paths with PostgreSQL, including document replacement, deletion during decoding, permission loss, an injected document, tampering, a made-up span and model errors. The browser component tests cover a read-only viewer, a revoked citation, cancellation, keyboard submission, pending indexing and retry after failure.
 
 ## Student review after the build
 

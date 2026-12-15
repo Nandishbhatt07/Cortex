@@ -14,6 +14,9 @@ Each milestone ends with a demonstration, a test of what can go wrong and a shor
 | 8 · Semantic and hybrid search | Embeddings, pgvector and a ranking strategy | Compare lexical, semantic and combined rankings on the same held-out queries. Report relevance, latency and cost. |
 | 9 · Grounded answers | Retrieval-augmented generation with citations to accessible source versions | Check citation support, missing evidence, malicious document instructions and revoked access. |
 | 10 · Production | Cloud deployment, release automation, observability, backups and rollback | Demonstrate a deployed release, restore from backup, roll back a change and publish reproducible load measurements. |
+| 11 · Compare sources | Keep multiple citations and answer two questions independently | Show differing dates in two items, a missing answer, and revocation during the second question. |
+| 12 · Suggested connections | Find related items by meaning and let the user choose links | Compare suggestions with shared tags and check duplicate links, workspace boundaries and viewer restrictions. |
+| 13 · Follow-up questions | Use short-lived conversational context and refreshed citations | Resolve a reference, change topics and verify that removed access or switching workspaces clears context. |
 
 ## Engineering record
 
@@ -91,6 +94,10 @@ Keep the service local at the owner's request. Package the frontend export, Fast
 
 Use separate liveness and readiness probes so a database outage can take a process out of service without forcing a restart. Keep incoming request content out of timing logs. Restore a trusted database archive into a fresh target and verify it before changing the application connection. Testing an older API against the restored database checks compatibility independently of recovering lost data. See the [release and recovery runbook](10-local-release.md).
 
+### Decision 014 · Compare independently verified passages
+
+The first successful answer could hide a newer schedule or a second interpretation. Keep up to three findings per question in hybrid rank order. For a pair of questions, run retrieval separately so each topic gets its own candidates. All model calls share one time budget. The [comparison view](11-compare-sources.md) groups identical answers and retains every supporting citation. The alternative of asking a model to blend several passages would make it harder to verify each statement and attribute disagreement. The trade-off is that users choose which source to trust. Revisit synthesis after measuring claim support on a separate set of conflicting and complementary documents.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -108,3 +115,4 @@ Use separate liveness and readiness probes so a database outage can take a proce
 | 2026-12-15 | [Milestone 8](08-hybrid-search.md) local demo verified, review open | 39 backend, 20 frontend and 2 popup tests passed. Verified a paraphrase, combined match labels and document filtering in the browser. In 198 measured requests across 1,020 synthetic items, keyword found 10/20 targets in the top five. Semantic and hybrid each found 18/20. Used portable PostgreSQL 17.12 array scoring. Native pgvector, remote CI and student walkthrough remain unverified. |
 | 2026-12-15 | [Milestone 9](09-grounded-answers.md) local demo verified, review open | 48 backend, 25 frontend and 2 simulated popup tests passed, along with TypeScript and the production build. Verified all three sample answers, an opened citation, missing evidence, keyboard submission and a 375 px browser layout. API tests cover replaced documents, misleading instructions, deletion and revocation during generation. Student explanation, remote CI and cloud deployment remain pending. |
 | 2026-12-15 | [Milestone 10](10-local-release.md) local release verified, review open | Version 0.10.0 started on loopback with both models. TypeScript, frontend export, 51 backend, 25 frontend and 2 popup tests passed. Verified PostgreSQL archive recovery and an API rollback to df7f4fa with a subsequent forward read. All 360 measured HTTP requests passed. Docker startup, container rollback, remote CI and the student walkthrough remain pending. Cloud deployment deferred at the owner's request. |
+| 2026-12-15 | [Milestone 11](11-compare-sources.md) local demo verified, review open | 56 backend, 29 frontend and 2 popup tests passed. Verified paired answers, opening the second source and a partial answer in the browser. The local model returned Tuesday and Friday from a note and an uploaded schedule. TypeScript, lockfile verification and production export passed. Student walkthrough and remote CI remain pending. |

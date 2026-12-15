@@ -1,6 +1,6 @@
 # Local release and recovery
 
-Cortex 0.10.0 runs on loopback. There is no public endpoint or cloud account involved. The native Windows installation is the verified path. The container files below are prepared for a separate local installation. Docker and WSL were unavailable on the development machine. Container startup and the remote workflow still need verification.
+Cortex runs on loopback. The recovery measurements and load baseline below were recorded on 0.10.0. There is no public endpoint or cloud account involved. The native Windows installation is the verified path. The container files below are prepared for a separate local installation. Docker and WSL were unavailable on the development machine. Container startup and the remote workflow still need verification.
 
 ## Run the checked release
 
