@@ -1,4 +1,5 @@
 """Start or stop the optional portable PostgreSQL server on Windows."""
+import os
 import secrets
 import subprocess
 import sys
@@ -11,7 +12,9 @@ ROOT = Path(__file__).resolve().parent
 LOCAL = ROOT / ".local"
 BIN = LOCAL / "node_modules/@embedded-postgres/windows-x64/native/bin"
 DATA = LOCAL / "data"
-PORT = 55432
+PORT = int(os.environ.get("CORTEX_PG_PORT", "55432"))
+if not 1024 <= PORT <= 65535:
+    raise ValueError("Invalid local PostgreSQL port")
 
 
 def control(*args):

@@ -57,12 +57,16 @@ def create_app(url=None, *, run_worker=False):
             answer_model.generator()
         migrate(app.state.url)
         app.state.workers = []
+        app.state.worker_progress = []
         if not run_worker:
             yield
             return
         stop = Event()
-        threads = [Thread(target=task, args=(app.state.url, stop), daemon=True)
-                   for task in (worker.work, embeddings.work)]
+        threads = []
+        for task in (worker.work, embeddings.work):
+            progress = operations.WorkerProgress()
+            app.state.worker_progress.append(progress)
+            threads.append(Thread(target=task, args=(app.state.url, stop, progress.beat), daemon=True))
         app.state.workers = threads
         for thread in threads:
             thread.start()
@@ -72,7 +76,7 @@ def create_app(url=None, *, run_worker=False):
             stop.set()
             await asyncio.gather(*(asyncio.to_thread(thread.join, 30) for thread in threads))
 
-    app = FastAPI(title="Cortex", version="0.14.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.15.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")

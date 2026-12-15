@@ -9,6 +9,22 @@ from fastapi.responses import JSONResponse
 
 from database import connect
 
+# A healthy worker completes a queue check even when idle. Allow a document
+# parse timeout (25 s) and several reconnects before withdrawing readiness.
+WORKER_DEADLINE = 120
+
+
+class WorkerProgress:
+    def __init__(self):
+        self.last_success = None
+
+    def beat(self):
+        self.last_success = time.monotonic()
+
+    def fresh(self):
+        return self.last_success is not None and time.monotonic() - self.last_success < WORKER_DEADLINE
+
+
 router = APIRouter()
 log = logging.getLogger("uvicorn.error.cortex")
 
@@ -21,7 +37,8 @@ async def live(request: Request):
 @router.get("/health/ready")
 def ready(request: Request):
     state = request.app.state
-    if not all(thread.is_alive() for thread in state.workers):
+    if (not all(thread.is_alive() for thread in state.workers)
+            or not all(progress.fresh() for progress in state.worker_progress)):
         return JSONResponse({"status": "unavailable"}, status_code=503)
     try:
         with connect(state.url) as db:

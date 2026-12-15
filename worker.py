@@ -85,13 +85,15 @@ def process_one(db):
     return True
 
 
-def work(url, stop):
+def work(url, stop, heartbeat):
     while not stop.is_set():
         try:
             with connect(url) as db:
                 db.autocommit = True
                 while not stop.is_set():
-                    if not process_one(db):
+                    processed = process_one(db)
+                    heartbeat()
+                    if not processed:
                         stop.wait(1.5)
         except (psycopg.Error, OSError) as exc:
             log.warning("Document worker will retry after %s", type(exc).__name__)

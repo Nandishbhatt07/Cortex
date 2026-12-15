@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import operations
 import psycopg
 from fastapi.testclient import TestClient
 
@@ -29,6 +30,19 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual(self.client.get("/health/ready").status_code, 200)
         self.app.state.workers = [Mock(is_alive=Mock(return_value=False))]
         self.assertEqual(self.client.get("/health/ready").status_code, 503)
+
+    def test_stalled_worker_fails_readiness_until_it_progresses(self):
+        first, second = operations.WorkerProgress(), operations.WorkerProgress()
+        self.app.state.worker_progress = [first, second]
+        first.beat()
+        self.assertEqual(self.client.get("/health/ready").status_code, 503)
+        second.beat()
+        self.assertEqual(self.client.get("/health/ready").status_code, 200)
+        first.last_success -= operations.WORKER_DEADLINE
+        self.assertEqual(self.client.get("/health/ready").status_code, 503)
+        self.assertEqual(self.client.get("/health/live").status_code, 200)
+        first.beat()
+        self.assertEqual(self.client.get("/health/ready").status_code, 200)
 
     def test_telemetry_uses_templates_and_omits_secrets(self):
         with self.assertLogs("uvicorn.error.cortex", "INFO") as logs:

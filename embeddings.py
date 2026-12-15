@@ -133,14 +133,16 @@ def process_batch(db):
     return len(jobs)
 
 
-def work(url, stop):
+def work(url, stop, heartbeat):
     while not stop.is_set():
         try:
             encoder()
             with connect(url) as db:
                 db.autocommit = True
                 while not stop.is_set():
-                    if not process_batch(db):
+                    processed = process_batch(db)
+                    heartbeat()
+                    if not processed:
                         stop.wait(1.5)
         except ModelUnavailable:
             log.warning("Semantic search unavailable. Verify files with python model_files.py")
