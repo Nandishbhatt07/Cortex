@@ -1,9 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
- <title>Cortex</title>
- <g stroke="#ad4023" stroke-width="5.3" stroke-linecap="round">
-  <path d="M54 15C41-1 14 2 7 23c-7 21 12 41 34 35 6-2 10-5 14-10"/>
-  <path d="M46 21C36 9 17 15 15 30s14 25 27 17l7-6"/>
-  <path d="M38 27c-7-7-18 3-11 10 4 4 8 2 11 0l8-7"/>
- </g>
- <circle cx="53" cy="26" r="5.5" fill="#282d26"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Cortex</title>
+<g>
+  <path fill="#CC4B24" d="M30 3C19 3 10 9 8 20 18 13 25 18 30 25Z"/>
+  <path fill="#E46430" d="M30 33C22 15 2 16 2 33c0 7 3 11 8 14 1-11 9-16 20-14Z"/>
+  <path fill="#9E351F" d="M30 38C7 33 6 61 30 61Z"/>
+  <path fill="#212625" d="M34 3C45 3 54 9 56 20 46 13 39 18 34 25Z"/>
+  <path fill="#343D38" d="M34 33C42 15 62 16 62 33c0 7-3 11-8 14-1-11-9-16-20-14Z"/>
+  <path fill="#212625" d="M34 38C57 33 58 61 34 61Z"/>
+</g>
 </svg>

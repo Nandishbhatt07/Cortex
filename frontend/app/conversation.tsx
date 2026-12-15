@@ -177,7 +177,7 @@ export function Conversation({
         <div className="chatPages" ref={scroll} role="log" aria-label="Messages">
           {!turns.length && !pending && (
             <div className="chatIntro">
-              <img alt="" src="/static/mark.svg?v=17" width="52" height="52" />
+              <img alt="" src="/static/mark.svg?v=fold" width="52" height="52" />
               <h2>{mode === "notes" ? "What’s on your mind?" : "What would you like to learn?"}</h2>
               <div>
                 {(["notes", "general"] as const).map((m) => (
