@@ -4,7 +4,7 @@ Cortex 0.11 compares short, quoted answers in the active workspace. Each source 
 
 ## Try it
 
-Open **Ask Cortex** in the [sample library](../README.md#try-the-demo). Choose the example under **Try two questions together** or paste the following.
+Open **Ask Cortex** in the [sample library](../README.md#try-the-demo). Paste these two questions into the same field.
 
 > How do I start building a knowledge map? How many questions should I collect for the retrieval experiment?
 

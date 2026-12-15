@@ -8,8 +8,9 @@ import {
   FileText,
   FileUp,
   Files,
-  ArrowRight,
-  Tags,
+  Hash,
+  FolderClosed,
+  UserPlus,
   LayoutGrid,
   Library,
   List,
@@ -18,7 +19,7 @@ import {
   Network,
   Plus,
   Search,
-  Sparkles,
+  MessageSquare,
   Users,
   X,
 } from "lucide-react";
@@ -41,8 +42,7 @@ import { ImportDialog } from "./documents";
 import { Sharing } from "./sharing";
 import { Connections, useLinks } from "./graph";
 import { Editor } from "./editor";
-import { Brand, Loading, Modal } from "./shared";
-import { Landscape } from "./landscape";
+import { Brand, Loading, Modal, AccountFields } from "./shared";
 
 const views = [
   ["Library", Library],
@@ -51,10 +51,11 @@ const views = [
   ["Bookmarks", Bookmark],
   ["Connections", Network],
 ] as const;
-const plural = (n: number, word: string) => n + " " + word + (n === 1 ? "" : "s");
 type Props = { user: Account; initialSpaces: Workspace[]; onExit: () => void };
 
-export function Dashboard({ user, initialSpaces, onExit }: Props) {
+export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
+  const [user, setUser] = useState(initialUser);
+  const [keeping, setKeeping] = useState(false);
   const [spaces, setSpaces] = useState(initialSpaces);
   const [space, setSpace] = useState(initialSpaces[0]);
   const [sharing, setSharing] = useState(false);
@@ -126,7 +127,7 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
         <Brand />
         <div className="workspaceRow">
           <div className="workspace">
-            <b>{space.name[0].toUpperCase()}</b>
+            <FolderClosed />
             <span title={workspaceLabel(space)}>{space.name}</span>
             <ChevronDown />
             <select
@@ -177,10 +178,22 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
           <Users />
           Sharing &amp; invitations
         </button>
+        {user.demo && (
+          <button
+            className="space-add keep"
+            onClick={() => {
+              setDrawer(false);
+              setKeeping(true);
+            }}
+          >
+            <UserPlus />
+            Keep this library
+          </button>
+        )}
         <div className="profile">
-          <b>{user.demo ? "D" : user.username[0].toUpperCase()}</b>
+          <b>{user.demo ? "S" : user.username[0].toUpperCase()}</b>
           <div>
-            <strong>{user.demo ? "Demo user" : user.username}</strong>
+            <strong>{user.demo ? "Sample user" : user.username}</strong>
             <small>{user.demo ? "24-hour session" : "Local account"}</small>
           </div>
           <button
@@ -197,7 +210,6 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
       <main>
         {error && <p role="alert">{error}</p>}
         <LibraryView
-          demo={user.demo}
           sidebar={sidebar}
           key={space.id + "-" + space.role}
           space={space}
@@ -205,6 +217,19 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
           hideMenu={() => setDrawer(false)}
         />
       </main>
+      {keeping && (
+        <KeepLibrary
+          close={() => setKeeping(false)}
+          done={(account) => {
+            setUser(account);
+            const rename = (w: Workspace) =>
+              w.role === "owner" ? { ...w, owner: account.username } : w;
+            setSpaces(spaces.map(rename));
+            setSpace(rename(space));
+            setKeeping(false);
+          }}
+        />
+      )}
       {sharing && (
         <Sharing
           user={user}
@@ -229,6 +254,45 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
         />
       )}
     </div>
+  );
+}
+
+function KeepLibrary({ close, done }: { close: () => void; done: (user: Account) => void }) {
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (pending) return;
+    setPending(true);
+    try {
+      done(
+        await api<Account>(
+          "/api/auth/keep",
+          "POST",
+          Object.fromEntries(new FormData(e.currentTarget)),
+        ),
+      );
+    } catch (err) {
+      setPending(false);
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal title="Keep this library" close={() => !pending && close()}>
+      <form onSubmit={submit}>
+        <p>
+          Create a local login to keep all of your workspaces, including the sample items, after
+          this session ends.
+        </p>
+        <AccountFields register />
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <button className="primary" disabled={pending}>
+            {pending ? "Saving…" : "Create local account"}
+          </button>
+        </footer>
+      </form>
+    </Modal>
   );
 }
 
@@ -266,13 +330,11 @@ function CreateWorkspace({ close, done }: { close: () => void; done: (w: Workspa
 }
 
 function LibraryView({
-  demo,
   space,
   sidebar,
   showMenu,
   hideMenu,
 }: {
-  demo: boolean;
   space: Workspace;
   sidebar: HTMLDivElement | null;
   showMenu: () => void;
@@ -294,7 +356,7 @@ function LibraryView({
   const term = query.trim();
   const results = useSearch(space.id, term, view, tag, searchOrder, mode);
   const refreshSearch = results.retry;
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(true);
   const [editor, setEditor] = useState<Item | null | undefined>();
   const graph = useLinks(space.id, view === "Connections" || !!editor);
   const [target, setTarget] = useState<Item | null | undefined>();
@@ -373,7 +435,6 @@ function LibraryView({
   }, [background, space.id, refreshSearch]);
   const documents = items.filter((i) => i.filename).length;
   const tags = tagsOf(items);
-  const colors = new Map(tags.map(([name], index) => [name, index % 5]));
   const links = items.filter((i) => i.source_url).length;
   const filtered = term ? results.rows : filterItems(items, view, tag);
   if (!term && order === "alpha") filtered.sort((a, b) => a.title.localeCompare(b.title));
@@ -394,7 +455,7 @@ function LibraryView({
       {sidebar &&
         createPortal(
           <>
-            <h3>Workspace</h3>
+            <h3>Browse</h3>
             <nav aria-label="Library views">
               {views.map(([name, Icon]) => (
                 <button
@@ -420,13 +481,13 @@ function LibraryView({
             </nav>
             <h3>Tags</h3>
             <nav aria-label="Tags">
-              {tags.map(([name, count], i) => (
+              {tags.map(([name, count]) => (
                 <button
                   key={name}
                   aria-pressed={tag === name}
                   onClick={() => select(view, name === tag ? "" : name)}
                 >
-                  <i className={"tagDot c" + (i % 5)} aria-hidden="true" />
+                  <Hash />
                   <span>{name}</span>
                   <small>{count}</small>
                 </button>
@@ -448,7 +509,7 @@ function LibraryView({
             type="search"
             aria-label="Search library"
             ref={search}
-            placeholder="Search"
+            placeholder="Search library"
             maxLength={256}
             value={query}
             onChange={(e) => {
@@ -464,7 +525,7 @@ function LibraryView({
           aria-label="Ask Cortex"
           onClick={() => setAsking(true)}
         >
-          <Sparkles />
+          <MessageSquare />
           <span>
             Ask<span> Cortex</span>
           </span>
@@ -497,13 +558,7 @@ function LibraryView({
           </>
         )}
       </header>
-      {asking && (
-        <Ask
-          space={space}
-          demo={demo && space.name === "Research lab"}
-          close={() => setAsking(false)}
-        />
-      )}
+      {asking && <Ask space={space} close={() => setAsking(false)} />}
       {(notice || background) && (
         <div className="notice" role="status">
           {background ? "Processing document…" : notice}
@@ -525,7 +580,7 @@ function LibraryView({
         </div>
       ) : (
         <section className="content">
-          {term ? (
+          {term && (
             <SearchTools
               mode={mode}
               setMode={(next) => {
@@ -539,27 +594,6 @@ function LibraryView({
               choose={select}
               clear={() => select("Library", "", true)}
             />
-          ) : (
-            view !== "Connections" && (
-              <div className="hero">
-                <div>
-                  <h1>{view === "Library" ? "Knowledge library" : view}</h1>
-                  <p>
-                    <Library />
-                    {plural(filtered.length, "item")}
-                    <span aria-hidden="true">·</span>
-                    <Tags />
-                    {plural(tagsOf(filtered).length, "tag")}
-                  </p>
-                  <button className="exploreGraph" onClick={() => explore()}>
-                    <Network />
-                    Explore connections
-                    <ArrowRight />
-                  </button>
-                </div>
-                <Landscape />
-              </div>
-            )
           )}
           <div className={"heading" + (view === "Connections" && !term ? " graphHeading" : "")}>
             <h2>
@@ -577,7 +611,7 @@ function LibraryView({
                 <X />
               </button>
             )}
-            {filteredView && !results.pending && !results.error && (
+            {!results.pending && !results.error && (
               <small role="status">
                 {term && (results.hasMore || results.offset > 0) && filtered.length
                   ? results.offset + 1 + "–" + (results.offset + filtered.length)
@@ -664,14 +698,20 @@ function LibraryView({
               edit={setEditor}
             />
           ) : (
-            <div className={compact ? "cards compact" : "cards"}>
+            <div className={compact ? "entries rows" : "entries grid"}>
+              {compact && (
+                <div className="columnNames" aria-hidden="true">
+                  <span>Name</span>
+                  <span>Tags</span>
+                  <span>Updated</span>
+                </div>
+              )}
               {filtered.map((item) => (
-                <Card
+                <Entry
                   key={item.id}
                   item={item}
                   open={() => setEditor(item)}
                   explore={() => explore(item)}
-                  colors={colors}
                   pick={setTag}
                   match={mode === "hybrid" && term ? (item as Hit).matched_by : undefined}
                   excerpt={
@@ -736,9 +776,8 @@ function LibraryView({
   );
 }
 
-function Card({
+function Entry({
   item,
-  colors,
   explore,
   open,
   pick,
@@ -746,7 +785,6 @@ function Card({
   match,
 }: {
   match?: Hit["matched_by"];
-  colors: Map<string, number>;
   explore: () => void;
   item: Item;
   excerpt?: string;
@@ -754,51 +792,61 @@ function Card({
   pick: (tag: string) => void;
 }) {
   const link = item.source_url;
+  const kind = item.filename
+    ? item.filename.split(".").pop()?.toUpperCase()
+    : link
+      ? "Bookmark"
+      : "Note";
+  const when = new Date(item.updated_at);
   return (
     <article>
-      <button className="cardOpen" onClick={open} aria-label={"Open " + item.title}>
-        <span className="meta">
-          <span className={item.filename ? "tile amber" : link ? "tile green" : "tile"}>
-            {item.filename ? <Files /> : link ? <Bookmark /> : <FileText />}
-          </span>
-          {item.filename
-            ? item.filename.split(".").pop()?.toUpperCase()
-            : link
-              ? "Bookmark"
-              : "Note"}
-          <time dateTime={item.updated_at}>
-            {new Date(item.updated_at).toLocaleDateString(undefined, {
-              month: "short",
-              day: "numeric",
-            })}
-          </time>
+      <button className="openEntry" onClick={open} aria-label={"Open " + item.title}>
+        <span className="format" title={kind}>
+          {item.filename ? (
+            <>
+              <Files />
+              <b>{kind?.slice(0, 4)}</b>
+            </>
+          ) : link ? (
+            <Bookmark />
+          ) : (
+            <FileText />
+          )}
         </span>
-        <strong>{item.title}</strong>
-        {match && (
-          <span className={"matchType " + match}>
-            {match === "both"
-              ? "Keyword + meaning"
-              : match === "semantic"
-                ? "Meaning match"
-                : "Keyword match"}
+        <span className="summary">
+          <strong>{item.title}</strong>
+          <span className="summaryLine">
+            {match && (
+              <span className={"matchType " + match}>
+                {match === "both"
+                  ? "Keyword + meaning"
+                  : match === "semantic"
+                    ? "Meaning match"
+                    : "Keyword match"}
+              </span>
+            )}
+            {excerpt || (link ? new URL(link).hostname : item.body) || "Empty note"}
           </span>
-        )}
-        <span className="preview">{excerpt || item.body || link || "Empty note"}</span>
+        </span>
       </button>
-      <div className="chips">
-        {item.tags.map((t) => (
-          <button key={t} className={"chip tint" + colors.get(t)} onClick={() => pick(t)}>
-            #{t}
+      <div className="entryTags">
+        {item.tags.slice(0, 2).map((t) => (
+          <button key={t} title={"Filter by " + t} onClick={() => pick(t)}>
+            {t}
           </button>
         ))}
-        <button
-          className="icon cardGraph"
-          title="View connections"
-          aria-label={"Connections for " + item.title}
-          onClick={explore}
-        >
-          <Network />
-        </button>
+        {item.tags.length > 2 && (
+          <small title={item.tags.slice(2).join(", ")}>+{item.tags.length - 2}</small>
+        )}
+      </div>
+      <time dateTime={item.updated_at} title={when.toLocaleString()}>
+        {when.toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+          year: when.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
+        })}
+      </time>
+      <div className="entryTools">
         {link && (
           <a
             href={link}
@@ -810,6 +858,14 @@ function Card({
             <ArrowUpRight />
           </a>
         )}
+        <button
+          className="icon"
+          title="View connections"
+          aria-label={"Connections for " + item.title}
+          onClick={explore}
+        >
+          <Network />
+        </button>
       </div>
     </article>
   );

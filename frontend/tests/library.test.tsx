@@ -334,3 +334,70 @@ test("switching search modes resets pagination and shows evidence for hybrid mat
   assert.equal(requests.at(-1)?.mode, "hybrid");
   assert.equal(requests.at(-1)?.q, "paths");
 });
+test("keeping a sample library updates the account and preserves the selected workspace", async () => {
+  const demo = { id: 8, username: "demo-guest", demo: true };
+  const calls: string[] = [];
+  global.fetch = async (url, init) => {
+    calls.push(String(url));
+    if (url === "/api/auth/keep") {
+      const data = JSON.parse(String(init?.body));
+      assert.equal(data.username, "reader");
+      return Response.json({ id: 8, username: data.username, demo: false });
+    }
+    return Response.json([row]);
+  };
+  render(
+    <Dashboard
+      user={demo}
+      initialSpaces={[{ id: 1, name: "Review", owner: demo.username, role: "owner" }]}
+      onExit={() => {}}
+    />,
+  );
+  await screen.findByText("Trees");
+  fireEvent.click(screen.getByText("Keep this library"));
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "reader" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "only-a-test-value" } });
+  fireEvent.click(screen.getByText("Create local account"));
+  await screen.findByText("Local account");
+  assert.ok(screen.getByText("reader"));
+  assert.ok(screen.getByText("Trees"));
+  assert.equal(screen.queryByText("Keep this library"), null);
+  assert.deepEqual(calls, ["/api/workspaces/1/notes", "/api/auth/keep"]);
+});
+
+test("changing workspaces drops the answer and its follow-up context", async () => {
+  global.fetch = async (url) =>
+    String(url).endsWith("/ask")
+      ? Response.json({
+          status: "answered",
+          indexing: 0,
+          sections: [
+            {
+              question: "Where?",
+              findings: [
+                {
+                  answer: "Lincoln",
+                  citation: {
+                    title: "Conference",
+                    note_id: 42,
+                    at: row.updated_at,
+                    quote: "Held in Lincoln.",
+                  },
+                },
+              ],
+            },
+          ],
+        })
+      : Response.json([]);
+  render(dashboard);
+  fireEvent.click(await screen.findByLabelText("Ask Cortex"));
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Where?" } });
+  fireEvent.click(screen.getByLabelText("Ask question"));
+  await screen.findByLabelText("Follow-up source");
+  fireEvent.change(screen.getByLabelText("Workspace"), { target: { value: "2" } });
+  await screen.findByText("Nothing here yet");
+  assert.equal(screen.queryByRole("dialog"), null);
+  fireEvent.click(screen.getByLabelText("Ask Cortex"));
+  assert.equal(screen.queryByLabelText("Follow-up source"), null);
+  assert.equal(screen.queryByText("Lincoln"), null);
+});

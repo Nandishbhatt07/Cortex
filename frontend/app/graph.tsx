@@ -7,7 +7,7 @@ import {
   FileUp,
   Link2,
   Network,
-  Sparkles,
+  ScanText,
   Tags,
   Check,
   Unlink,
@@ -335,7 +335,7 @@ function Discover({
         <h2>Related items</h2>
         <div className="toggle">
           <button aria-pressed={!byTag} onClick={() => setByTag(false)}>
-            <Sparkles />
+            <ScanText />
             By meaning
           </button>
           <button aria-pressed={byTag} onClick={() => setByTag(true)}>

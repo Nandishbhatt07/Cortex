@@ -102,6 +102,14 @@ The first successful answer could hide a newer schedule or a second interpretati
 
 Reuse stored search embeddings to compare one averaged source vector with each eligible passage. This takes one comparison per candidate passage and can miss secondary topics. Comparing every passage pair would multiply the work by the number of source passages. Keep shared tags available for exact topic overlap and leave graph changes to an explicit authorized action. Measure the initial 0.36 cutoff on labeled pairs before treating it as a tuned threshold.
 
+### Decision 016 · Refresh one selected source for a short follow-up
+
+Keep a source ID for five minutes in the open question dialog. Resolve simple English references against the current title and limit retrieval to that authorized item. This avoids sending prior answers back into the model and storing a conversation on the server. A stored transcript would support richer references across turns but would require retention and revocation handling. The current approach can miss references to a person or event buried inside a multi-topic document.
+
+### Decision 017 · Keep the existing library when creating a login
+
+Convert the current sample account in place with an explicit opt-in. This preserves item IDs, revisions and links without a copy step. In one transaction, require that the account is still temporary, set its username and password hash, revoke prior sessions and start a new session. A conflicting name leaves the original library unchanged.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -121,3 +129,4 @@ Reuse stored search embeddings to compare one averaged source vector with each e
 | 2026-12-15 | [Milestone 10](10-local-release.md) local release verified, review open | Version 0.10.0 started on loopback with both models. TypeScript, frontend export, 51 backend, 25 frontend and 2 popup tests passed. Verified PostgreSQL archive recovery and an API rollback to df7f4fa with a subsequent forward read. All 360 measured HTTP requests passed. Docker startup, container rollback, remote CI and the student walkthrough remain pending. Cloud deployment deferred at the owner's request. |
 | 2026-12-15 | [Milestone 11](11-compare-sources.md) local demo verified, review open | 56 backend, 29 frontend and 2 popup tests passed. Verified paired answers, opening the second source and a partial answer in the browser. The local model returned Tuesday and Friday from a note and an uploaded schedule. TypeScript, lockfile verification and production export passed. Student walkthrough and remote CI remain pending. |
 | 2026-12-15 | [Milestone 12](12-suggested-connections.md) local demo verified, review open | Version 0.12.0 passed 60 backend, 32 frontend and 2 simulated popup tests, the lockfile check, TypeScript and the production build. Verified a suggested link from NetworkX library to Building a knowledge map, checked the updated graph and removed the test link. Reviewed the library at 375, 783 and 1366 px. Portable PostgreSQL handled scoring. Native pgvector, remote CI and the student walkthrough remain unverified. |
+| 2026-12-15 | [Milestone 13](13-follow-ups.md) local demo verified, review open | Version 0.13.0 passed 65 backend, 37 frontend and 2 simulated popup tests, TypeScript, the lockfile check and the production build. Live HTTP verification returned room 420, then 653 after an edit and 404 after deletion. Verified the graph follow-up and its exact citation in the browser. Reviewed the file list at 375, 783 and 1366 px. PostgreSQL integration tests verified keeping the library across sign-out and login. Student walkthrough, real extension toolbar and remote CI remain pending. |

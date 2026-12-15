@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, RotateCw } from "lucide-react";
 import { Account, Workspace, RequestError, api, message } from "./library";
-import { Brand, Loading, TopicArt } from "./shared";
+import { Brand, Loading, AccountFields } from "./shared";
 import { CaptureReview, Draft, readCapture } from "./capture";
 import { Dashboard } from "./dashboard";
 
@@ -100,12 +100,7 @@ function Welcome({ onReady, capturing }: { onReady: () => void; capturing: boole
 
   return (
     <main className="welcome">
-      <section className="intro">
-        <Brand />
-        <h1>A home for your ideas.</h1>
-        <p>Save a source, capture a thought, and follow the connections between them.</p>
-        <TopicArt tags={["graphs", "research", "search"]} />
-      </section>
+      <Brand />
       <form
         className="login"
         onSubmit={(e) => {
@@ -114,34 +109,11 @@ function Welcome({ onReady, capturing }: { onReady: () => void; capturing: boole
         }}
       >
         {capturing && <p>Sign in to review your bookmark.</p>}
-        <h2>{register ? "Create your account" : "Welcome back"}</h2>
+        <h2>{register ? "Create your account" : "Sign in"}</h2>
         <p>
-          {register
-            ? "Your library will be stored on this computer."
-            : "Sign in to your private workspace."}
+          {register ? "Your library will be stored on this computer." : "Open your local library."}
         </p>
-        <label>
-          Username
-          <input
-            required
-            name="username"
-            autoComplete="username"
-            pattern="[A-Za-z0-9_]{3,32}"
-            title="3–32 letters, digits or underscores"
-          />
-        </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            required
-            autoComplete={register ? "new-password" : "current-password"}
-            minLength={12}
-            maxLength={128}
-            placeholder="At least 12 characters"
-          />
-        </label>
+        <AccountFields register={register} />
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
           {busy ? "Opening…" : register ? "Create account" : "Sign in"}
