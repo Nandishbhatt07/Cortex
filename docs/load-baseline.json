@@ -1,0 +1,62 @@
+{
+  "commit": "d31985533f93acfda77e484f450c2dd478690bf4",
+  "version": "0.10.0",
+  "os": "Windows",
+  "cpu": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "logical_cpus": 16,
+  "python": "3.13.18",
+  "postgres": "17.12",
+  "scoring": "array",
+  "items": 200,
+  "warmup_per_client": 1,
+  "results": [
+    {
+      "route": "read",
+      "clients": 1,
+      "requests": 60,
+      "median_ms": 87.17,
+      "p95_ms": 197.08,
+      "requests_per_second": 9.9
+    },
+    {
+      "route": "keyword",
+      "clients": 1,
+      "requests": 60,
+      "median_ms": 93.82,
+      "p95_ms": 197.27,
+      "requests_per_second": 9.35
+    },
+    {
+      "route": "hybrid",
+      "clients": 1,
+      "requests": 60,
+      "median_ms": 175.77,
+      "p95_ms": 264.85,
+      "requests_per_second": 5.52
+    },
+    {
+      "route": "read",
+      "clients": 4,
+      "requests": 60,
+      "median_ms": 215.32,
+      "p95_ms": 266.41,
+      "requests_per_second": 17.44
+    },
+    {
+      "route": "keyword",
+      "clients": 4,
+      "requests": 60,
+      "median_ms": 262.2,
+      "p95_ms": 497.65,
+      "requests_per_second": 13.52
+    },
+    {
+      "route": "hybrid",
+      "clients": 4,
+      "requests": 60,
+      "median_ms": 293.7,
+      "p95_ms": 400.58,
+      "requests_per_second": 13.15
+    }
+  ]
+}

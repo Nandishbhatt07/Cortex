@@ -85,6 +85,12 @@ Keep keyword search as the default for operators, exact identifiers and installa
 
 The current note and its revision history already contain the text needed for a citation. Combine the item ID, timestamp and a content digest to reopen that revision without storing a second copy. Release the shared grant lock during decoding and recheck session, grant and revision before serving an answer. This lets revocation take effect during slow inference. Every later citation read requires a new permission check.
 
+### Decision 013 · Rehearse deployment and recovery on loopback
+
+Keep the service local at the owner's request. Package the frontend export, FastAPI and verified models in one application image. Use a private PostgreSQL service and a named volume separate from the development database. The portable Windows installation remains usable without Docker. A single process keeps the current worker design and avoids duplicating both models in memory. Revisit this choice if concurrent measurements show sustained contention.
+
+Use separate liveness and readiness probes so a database outage can take a process out of service without forcing a restart. Keep incoming request content out of timing logs. Restore a trusted database archive into a fresh target and verify it before changing the application connection. Testing an older API against the restored database checks compatibility independently of recovering lost data. See the [release and recovery runbook](10-local-release.md).
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -101,3 +107,4 @@ The current note and its revision history already contain the text needed for a 
 | 2026-12-15 | [Milestone 7](07-collaboration.md) local demo verified, review open | 33 backend, 19 frontend and 2 popup tests passed. Verified an invitation, acceptance, viewer access, promotion, editing and removal in an isolated two-account browser demo. Revocation cleared the open item while the owner retained the edit. Verified the original demo graph after migration. Student walkthrough and remote CI remain pending. |
 | 2026-12-15 | [Milestone 8](08-hybrid-search.md) local demo verified, review open | 39 backend, 20 frontend and 2 popup tests passed. Verified a paraphrase, combined match labels and document filtering in the browser. In 198 measured requests across 1,020 synthetic items, keyword found 10/20 targets in the top five. Semantic and hybrid each found 18/20. Used portable PostgreSQL 17.12 array scoring. Native pgvector, remote CI and student walkthrough remain unverified. |
 | 2026-12-15 | [Milestone 9](09-grounded-answers.md) local demo verified, review open | 48 backend, 25 frontend and 2 simulated popup tests passed, along with TypeScript and the production build. Verified all three sample answers, an opened citation, missing evidence, keyboard submission and a 375 px browser layout. API tests cover replaced documents, misleading instructions, deletion and revocation during generation. Student explanation, remote CI and cloud deployment remain pending. |
+| 2026-12-15 | [Milestone 10](10-local-release.md) local release verified, review open | Version 0.10.0 started on loopback with both models. TypeScript, frontend export, 51 backend, 25 frontend and 2 popup tests passed. Verified PostgreSQL archive recovery and an API rollback to df7f4fa with a subsequent forward read. All 360 measured HTTP requests passed. Docker startup, container rollback, remote CI and the student walkthrough remain pending. Cloud deployment deferred at the owner's request. |

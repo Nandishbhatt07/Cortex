@@ -2,7 +2,9 @@
 
 Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs using keyword, semantic or hybrid retrieval. Use **Ask Cortex** to ask a question and open the version of a source that supports the answer. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
 
-**Local development only.** Run on loopback with synthetic data. Accounts control HTTP access. Anyone with access to the database or the local credentials can read the underlying notes. There is no account recovery, login throttling, or production deployment yet.
+**Local use only.** Run on loopback with synthetic data. Accounts control HTTP access. Anyone with access to the database or the local credentials can read the underlying notes. There is no account recovery, login throttling, or production deployment yet.
+
+For the checked local release, see [deployment and recovery](docs/10-local-release.md). The portable app listens on port 8030. The optional release container uses 8040 and a separate database. Check [readiness](http://127.0.0.1:8030/health/ready) for the running API version.
 
 ## Run locally
 
@@ -45,7 +47,7 @@ Push-Location frontend
 npm.cmd ci --ignore-scripts
 npm.cmd run build
 Pop-Location
-uv run --locked uvicorn api:app --host 127.0.0.1 --port 8030
+uv run --locked uvicorn api:app --host 127.0.0.1 --port 8030 --no-access-log --no-proxy-headers
 ```
 
 Open [Cortex](http://127.0.0.1:8030/) or the [interactive API](http://127.0.0.1:8030/docs). FastAPI serves the exported page and its assets on the same port as the API. Rebuild and restart after changing frontend code. Without a frontend build, FastAPI falls back to the v0.2 interface. Startup applies pending files in [migrations](migrations) in name order. Use Ctrl+C to stop the web app. The earlier demo on port 8010 used a separate in-memory store. Its notes are not imported automatically.
@@ -81,6 +83,7 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 ## Project guide
 
 - [Roadmap and engineering decisions](docs/roadmap.md)
+- [Local releases, backup, rollback and HTTP measurements](docs/10-local-release.md)
 - [Ask Cortex, citations and limitations](docs/09-grounded-answers.md)
 - [Semantic search, hybrid ranking and held-out evaluation](docs/08-hybrid-search.md)
 - [Workspace collaboration and access control](docs/07-collaboration.md)
@@ -91,4 +94,4 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 - [Private workspaces and review questions](docs/02-workspaces.md)
 - [Original note exercise](docs/01-notes.md)
 
-The browser still loads the active workspace for browsing. Keyword search uses the PostgreSQL full-text index, and semantic retrieval scores eligible passages. Run `uv run --locked python benchmark_search.py` for the original lexical baseline or `uv run --locked python benchmark_hybrid.py` to compare all three modes. The document and embedding workers start with FastAPI and use PostgreSQL for their queues. The next milestone covers production deployment, operational monitoring and recovery.
+The browser still loads the active workspace for browsing. Keyword search uses the PostgreSQL full-text index, and semantic retrieval scores eligible passages. Run `uv run --locked python benchmark_search.py` for the original lexical baseline or `uv run --locked python benchmark_hybrid.py` to compare all three modes. The document and embedding workers start with FastAPI and use PostgreSQL for their queues. Use `uv run --locked python benchmark_load.py` to exercise authenticated HTTP requests with one and four clients. Public deployment is deferred.
