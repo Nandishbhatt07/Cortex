@@ -11,7 +11,7 @@ import {
   ListTodo,
   Link2,
 } from "lucide-react";
-import { api, collection, Item, message, Workspace } from "./library";
+import { api, collection, Item, message, Workspace, tagsOf } from "./library";
 
 import { JournalDays, calendarDay, readDraft, writeDraft } from "./journal";
 export { calendarDay } from "./journal";
@@ -309,7 +309,59 @@ export function openTasks(items: Item[]) {
   });
 }
 
+export function Pattern({
+  items,
+  now,
+  explore,
+}: {
+  items: Item[];
+  now: Date;
+  explore: (text: string) => void;
+}) {
+  const start = calendarDay(now, -6);
+  const recent = items.filter((item) => {
+    const day = calendarDay(new Date(item.updated_at));
+    return day >= start && day <= calendarDay(now);
+  });
+  const [topic] = tagsOf(recent);
+  const group = topic && topic[1] >= 2 ? recent.filter((i) => i.tags.includes(topic[0])) : recent;
+  const tasks = openTasks(group);
+  if (group.length < 2 && !tasks.length) return null;
+  const days = new Set(group.map((i) => calendarDay(new Date(i.updated_at)))).size;
+  const tag = topic && topic[1] >= 2 ? " tagged #" + topic[0] : "";
+  const names = group
+    .slice(0, 3)
+    .map((i) => "“" + i.title + "”")
+    .join(", ");
+  const question = tasks.length
+    ? "Looking at " +
+      names +
+      ", which open task should I tackle first and why? Check for deadlines and dependencies. Separate evidence from suggestions."
+    : "Compare " +
+      names +
+      ". What connections or changes in my thinking do my notes support? What is still unresolved?";
+  return (
+    <section className="pattern">
+      <h3>In the last seven days</h3>
+      <p>
+        {group.length} {group.length === 1 ? "entry" : "entries"}
+        {tag} {group.length === 1 ? "was" : "were"} edited
+        {days > 1 ? " across " + days + " days" : ""}.{" "}
+        {tasks.length > 0 &&
+          (tasks.length === 1
+            ? "One task is still open."
+            : tasks.length + " tasks are still open.")}
+      </p>
+      <button className="text" onClick={() => explore(question)}>
+        {tasks.length ? "Review priorities" : "Explore this pattern"}
+        <ArrowUpRight />
+      </button>
+    </section>
+  );
+}
+
 type Props = {
+  insight?: (text: string) => void;
   storageKey?: string;
   active: boolean;
   items: Item[];
@@ -323,6 +375,7 @@ type Props = {
 };
 
 export function Today({
+  insight,
   storageKey,
   active,
   items,
@@ -535,6 +588,7 @@ export function Today({
       {active && !browsing && (
         <>
           {error && <p role="alert">{error}</p>}
+          {insight && <Pattern items={items} now={now} explore={insight} />}
           {tasks.length > 0 && (
             <section className="tasks">
               <h2>Open tasks</h2>

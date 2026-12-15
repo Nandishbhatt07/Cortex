@@ -6,6 +6,7 @@ import { Account, Workspace, RequestError, api, message } from "./library";
 import { Brand, Loading, AccountFields } from "./shared";
 import { CaptureReview, Draft, readCapture } from "./capture";
 import { Connection } from "./journal";
+import { Recovery } from "./recovery";
 import { Dashboard } from "./dashboard";
 
 type Session = { user: Account; spaces: Workspace[] };
@@ -82,6 +83,7 @@ export default function Home() {
 }
 
 function Welcome({ onReady, capturing }: { onReady: () => void; capturing: boolean }) {
+  const [recover, setRecover] = useState(false);
   const [register, setRegister] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -106,7 +108,44 @@ function Welcome({ onReady, capturing }: { onReady: () => void; capturing: boole
 
   return (
     <main className="welcome">
-      <Brand />
+      <div className="frontispiece">
+        <Brand />
+        <h1>
+          A home for
+          <br />
+          your <em>thoughts.</em>
+        </h1>
+        <p>
+          Capture a passing idea. Trace its connections. Pick up a conversation where you left off.
+        </p>
+        <svg aria-hidden="true" viewBox="0 0 700 260" preserveAspectRatio="none" fill="none">
+          {Array.from({ length: 25 }, (_, i) => (
+            <path
+              key={i}
+              stroke="#b25532"
+              strokeOpacity={0.66 - i * 0.018}
+              strokeWidth="1.2"
+              d={
+                "M-10 " +
+                (122 + i * 8) +
+                " C195 " +
+                (310 + i * 3) +
+                " 270 " +
+                (-50 + i * 15) +
+                " 455 " +
+                (125 + i * 6) +
+                " S650 " +
+                (200 - i * 7) +
+                " 730 " +
+                (126 - i * 5)
+              }
+            />
+          ))}
+          <circle cx="455" cy="125" r="7" fill="#a64226" />
+          <circle cx="455" cy="125" r="14" stroke="#a64226" />
+        </svg>
+      </div>
+      {recover && <Recovery reset close={() => setRecover(false)} />}
       <form
         className="login"
         onSubmit={(e) => {
@@ -120,6 +159,16 @@ function Welcome({ onReady, capturing }: { onReady: () => void; capturing: boole
           {register ? "Your library will be stored on this computer." : "Open your local library."}
         </p>
         <AccountFields register={register} />
+        {!register && (
+          <button
+            className="text forgot"
+            type="button"
+            disabled={busy}
+            onClick={() => setRecover(true)}
+          >
+            Forgot password?
+          </button>
+        )}
         {error && <p role="alert">{error}</p>}
         <button className="primary" disabled={busy}>
           {busy ? "Opening…" : register ? "Create account" : "Sign in"}

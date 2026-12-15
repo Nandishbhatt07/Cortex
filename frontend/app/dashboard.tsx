@@ -47,6 +47,10 @@ import { Connections, useLinks } from "./graph";
 import { Editor } from "./editor";
 import { Brand, Loading, Modal, AccountFields } from "./shared";
 
+import { Recovery } from "./recovery";
+import { Conversation } from "./conversation";
+import { MessagesSquare, KeyRound } from "lucide-react";
+
 const views = [
   ["Library", Library],
   ["Notes", FileText],
@@ -63,6 +67,7 @@ type Props = {
 
 export function Dashboard({ user: initialUser, initialSpaces, onExit, connection }: Props) {
   const [user, setUser] = useState(initialUser);
+  const [recovery, setRecovery] = useState(false);
   const [keeping, setKeeping] = useState(false);
   const [spaces, setSpaces] = useState(initialSpaces);
   const draft = useRef(false);
@@ -212,6 +217,18 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit, connection
             Keep this library
           </button>
         )}
+        {!user.demo && (
+          <button
+            className="space-add"
+            onClick={() => {
+              setDrawer(false);
+              setRecovery(true);
+            }}
+          >
+            <KeyRound />
+            Account recovery
+          </button>
+        )}
         <div className="profile">
           <b>{user.demo ? "S" : user.username[0].toUpperCase()}</b>
           <div>
@@ -242,6 +259,7 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit, connection
           hideMenu={() => setDrawer(false)}
         />
       </main>
+      {recovery && <Recovery close={() => setRecovery(false)} />}
       {keeping && (
         <KeepLibrary
           close={() => setKeeping(false)}
@@ -379,6 +397,7 @@ function LibraryView({
   );
   const [home, setHome] = useState(true);
   const [graphStart, setGraphStart] = useState<number>();
+  const [chat, setChat] = useState<string>();
   const [asking, setAsking] = useState(false);
   const readOnly = space.role === "viewer";
   const [items, setItems] = useState<Item[]>([]);
@@ -511,6 +530,15 @@ function LibraryView({
                 <CalendarDays />
                 Today
               </button>
+              <button
+                onClick={() => {
+                  hideMenu();
+                  setChat("");
+                }}
+              >
+                <MessagesSquare />
+                Conversations
+              </button>
               {views.map(([name, Icon]) => (
                 <button
                   aria-pressed={!today && view === name}
@@ -613,8 +641,15 @@ function LibraryView({
         )}
       </header>
       {connection}
+      {chat !== undefined && (
+        <Conversation space={space} initial={chat} close={() => setChat(undefined)} />
+      )}
       {asking && (
         <Ask
+          chat={(text) => {
+            setAsking(false);
+            setChat(text);
+          }}
           space={space}
           close={() => setAsking(false)}
           saved={(item) => {
@@ -647,6 +682,7 @@ function LibraryView({
       ) : (
         <section className="content">
           <Today
+            insight={setChat}
             storageKey={storageKey}
             active={today}
             items={items}

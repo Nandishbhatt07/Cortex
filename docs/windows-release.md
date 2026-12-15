@@ -2,7 +2,7 @@
 
 This private, offline build contains the application, compiled frontend, CPython, PostgreSQL, database tools and three local models. It starts a fresh library. Keep the extracted folder in a private, writable location on a local NTFS drive. Reserve at least 8 GB for the archive, extraction and initial database. Allow additional space for notes and backups.
 
-1. Compare `Get-FileHash .\Cortex-0.16.0-windows-x64.zip` with the SHA-256 digest obtained from the trusted builder. A checksum alone does not authenticate the publisher.
+1. Compare `Get-FileHash .\Cortex-0.17.0-windows-x64.zip` with the SHA-256 digest obtained from the trusted builder. A checksum alone does not authenticate the publisher.
 2. Extract all files into a new short path, for example `D:\CortexApp`. Never extract over an existing library. The application is unsigned.
 3. Run **Start Cortex.cmd**. Wait for startup and open [Cortex](http://127.0.0.1:8030/). Check [readiness](http://127.0.0.1:8030/health/ready). Use a personal account for long-term work. The sample library expires.
 4. Stop the web server with Ctrl+C. PostgreSQL stays available. To shut it down from the extracted directory, run `.\.local\runtime\python\python.exe -E -s local_db.py stop`.
@@ -20,3 +20,11 @@ Startup is manual. Closing the browser leaves the server running while its termi
 Use the week strip on **Today** to open current items by their last edit date. A dot marks a day with activity. Use the date selector to jump farther back. These are current versions, so an item moves to the new day after an edit. See the item's version history for previous text.
 
 In workspaces you own, a quick note, selected source IDs, review date and retry ID are kept in this browser tab's session storage until saved, erased or explicitly signed out in that tab. Drafts are readable by that browser profile. They may disappear on tab closure. They are not backed up or synced. A failed save still requires a manual retry. Separate connected-note dialogs and shared workspaces owned by others do not store drafts.
+
+## Conversations and recovery
+
+Sign in to a personal account and choose **Account recovery**. Confirm your password and store the single-use code in a password manager. A new code replaces the old one. **Forgot password?** on the sign-in screen requires the username, saved code and a new password. Signing in again and generating a replacement code completes recovery. A reset invalidates all existing sessions. There is no email fallback. If you lose both your password and the code, Cortex cannot recover the account through this flow.
+
+Choose **Conversations** and start with **My notes** to ask about the current workspace. Expand a source title to check the supporting quote. For a one-off comparison across all workspaces you own, use **Ask Cortex → Reflect**. Choose **General** in a new chat for broad questions without library search. The local model can make mistakes and cannot browse the web. Use the history menu to resume a chat, or the trash button to delete it. The modes stay separate. Chats persist in the local database and its backups. A sample account is temporary.
+
+**Today** highlights repeated tags, active days and open tasks from items last edited within the past seven local calendar days. In shared workspaces this includes other members’ edits. Review the proposed question before sending it. Counts come from the library. The model only runs on submission.

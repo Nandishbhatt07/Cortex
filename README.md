@@ -4,9 +4,13 @@
 
 Cortex is a personal second brain for capturing what you notice, following up on commitments and connecting new thoughts with earlier work. Start in [Today](docs/14-daily-memory.md). Write a thought, include a task or a #tag, choose links and set a private review date. Return to unfinished tasks and earlier ideas. Search by keyword or meaning, gather passages across your writing and save your own conclusion as a linked note.
 
-**Local release.** After setup on Windows, double-click **Start Cortex.cmd** to start the existing portable database and app. Open [Cortex](http://127.0.0.1:8030/). Keep the terminal open. Create a local login for ongoing use or use **Keep this library** in a temporary sample session. Use a unique password. Stay on loopback and avoid sensitive material. Sign-in attempts are throttled, but there is no account recovery or public production deployment. Database and backup access exposes underlying content.
+**Local release.** After setup on Windows, double-click **Start Cortex.cmd** to start the existing portable database and app. Open [Cortex](http://127.0.0.1:8030/). Keep the terminal open. Create a local login for ongoing use or use **Keep this library** in a temporary sample session. Use a unique password. Stay on loopback and avoid sensitive material. Set up **Account recovery** while signed in. Store the single-use code privately. This release stays local. Database and backup access exposes underlying content.
 
 For the checked local release, see [deployment and recovery](docs/10-local-release.md). The portable app listens on port 8030. The optional release container uses 8040 and a separate database. Check [readiness](http://127.0.0.1:8030/health/ready) for the running API version.
+
+## Conversations
+
+Open **Conversations** for saved private chats. Choose **General** for offline questions or **My notes** for workspace answers with quotes. Review the [limits and account recovery instructions](docs/windows-release.md#conversations-and-recovery). Run `.\.venv\Scripts\python.exe check_conversations.py` against the running Windows server for a live check using a sample account.
 
 ## Journal and availability
 
@@ -22,7 +26,7 @@ From a clean, trusted build directory with a current frontend export, build and 
 
 ```powershell
 .\.venv\Scripts\python.exe package_windows.py
-.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.16.0-windows-x64.zip --sha256 <trusted-digest>
+.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.17.0-windows-x64.zip --sha256 <trusted-digest>
 ```
 
 ## Run locally

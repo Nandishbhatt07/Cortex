@@ -19,7 +19,8 @@ Each milestone ends with a demonstration, a test of what can go wrong and a shor
 | 13 · Follow-up questions | Use short-lived conversational context and refreshed citations | Resolve a reference, change topics and verify that removed access or switching workspaces clears context. |
 | 14 · Daily memory | Capture ideas, connect them while writing, track tasks and revisit conclusions | Verify real save retries, conflict handling, private scheduling and links across unfamiliar notes. |
 | 15 · Retrieval quality in everyday use | Measure missed memories, misleading passages and usefulness on unseen prompts | Record independently written examples, compare with keyword search and publish recall, citation accuracy and latency. |
-| 16 � Daily journal and release recovery | Browse recent dates, recover a quick note in the same tab and show server health. | Rehearse an uncertain save, a clean install and rollback to 0.15.0. |
+| 16 · Daily journal and release recovery | Browse recent dates, recover a quick note in the same tab and show server health. | Rehearse an uncertain save, a clean install and rollback to 0.15.0. |
+| 17 · Conversations and account recovery | Resume private chats, review weekly patterns and recover access using a single-use code. | Verify recall and citations with Qwen, source changes, concurrent turns, recovery replay and session revocation. |
 
 ## Engineering record
 
@@ -129,9 +130,21 @@ Use a separate [Reflect mode](15-reflect.md) with a quantized Qwen3 model. An ex
 
 Package the Python runtime, locked production dependencies, model binaries, PostgreSQL tools and exported frontend from an explicit set of paths. Start with a new library and check the extracted application on separate ports before treating the build as usable. This costs disk space and adds release testing, but allows startup without a system Python install or package downloads. The [Windows guide](windows-release.md) covers the installation. The Compose build still needs an independent deployment test.
 
-### Decision 022 � Recover unsaved writing in the current tab
+### Decision 022 · Recover unsaved writing in the current tab
 
 Use session storage for quick notes in owned workspaces. Separate drafts by account and workspace, preserve the retry ID before sending a save, and clear the draft on success. Keep link IDs instead of copying other notes. A persistent offline queue would require conflict handling and a retention policy for private drafts. The tab gives a smaller recovery window, with no automatic submission after a disconnect. A last-edit date is sufficient for browsing current work. Historical reconstruction still uses item versions.
+
+### Decision 023 · Separate general conversation from evidence
+
+Each PostgreSQL thread belongs to one account, workspace and mode. Keep the opening goal, the last two turns and up to two earlier full-text matches in a bounded context. Very long turns are truncated and older topics can be missed. General chat sends selected questions and answers without library retrieval. Personal chat uses only previous questions for context, searches current material again, and invalidates stored answers whenever an input changes. Old questions remain until the user deletes the conversation. Pre-existing backups and already open pages may still contain earlier data. Previous assistant statements could otherwise become evidence for themselves. For simultaneous replies, check the latest turn again under a row lock after inference.
+
+### Decision 024 · Recover a local account without mail infrastructure
+
+Require the current password to issue a random 192-bit backup code and keep only its digest. Reissue replaces it. Apply the login throttle and consume it under a row lock in the same transaction as the new password and session revocation. This is a standing offline credential until rotated or used. A database restore may reinstate older passwords and codes. Rotate them after a rollback. See [OWASP recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html) for reset-token handling.
+
+### Decision 025 · Test recommendations in both directions
+
+A first clean install declined a question across two libraries, even with both notes retrieved. On a second trial the model chose the correct time but cited only the performance record. The live check now waits for indexing, reverses the performance results in a second account and requires both the schedule and the record each time. Compare the observed outcomes before recommending a choice. Link a passage with a unique matching detail only when the model has already supplied a valid citation. The two trials demonstrate behavior on a specific fixture. They cannot establish general reasoning accuracy.
 
 ## Progress log
 
@@ -157,3 +170,4 @@ Use session storage for quick notes in owned workspaces. Separate drafts by acco
 | 2026-12-15 | [Personal reflection](15-reflect.md) local check verified, review open | 35 backend and 43 UI tests plus 2 simulated popup checks passed. TypeScript and export passed. The first reversed example had an incomplete citation. After revising the prompt both live examples cited both workspaces, selecting 7 AM in 12.43 s and 8 PM in 9.12 s. These are demonstration timings only. Student explanation and independent retrieval evaluation remain open. |
 | 2026-12-15 | Windows 0.15.0 release tested locally | 77 backend tests and 2 packaging checks passed. Verified an empty new database, independent interpreter, document and embedding worker readiness, changed answers, two cross-workspace recommendations and their sources. The rollback rehearsal restored the test database but stopped at its historical version assertion. Rollback to 0.14.0, public hosting and remote CI remain unverified. |
 | 2026-12-15 | Journal and deployment checks for 0.16.0 | 79 backend, 48 frontend and two simulated extension tests passed. TypeScript and production export passed. Verified rollback and forward reads with 0.15.0. The clean Windows release passed live checks for document extraction, indexing, download and two cited Qwen recommendations. Visual review, Docker and remote CI remain open. |
+| 2026-12-15 | Conversations, recovery and new identity in 0.17.0 | 85 backend, 52 frontend and 2 extension tests passed. The clean Windows package passed live chat and two cited cross-workspace checks. Production export and a restore with rollback to 0.16.0 passed. The installed Qwen model answered an unfamiliar general prompt in 18.08 seconds, recalled the project codename in 11.36 seconds and cited a new note in 14.95 seconds. Changing the note invalidated its answer. These are single observations. Run `check_conversations.py` to repeat the exercise. Preview rendering, cloud deployment and remote CI remain open. |

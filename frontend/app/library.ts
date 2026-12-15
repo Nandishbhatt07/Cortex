@@ -65,7 +65,9 @@ export async function api<T>(
   revision?: string,
 ): Promise<T> {
   const file = typeof File !== "undefined" && data instanceof File ? data : null;
-  const timeout = AbortSignal.timeout(path.endsWith("/reflect") ? 150000 : 15000);
+  const timeout = AbortSignal.timeout(
+    path.endsWith("/reflect") || (path.endsWith("/chats") && method === "POST") ? 150000 : 15000,
+  );
   let response: Response;
   try {
     response = await fetch(path, {

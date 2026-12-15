@@ -4,7 +4,7 @@
 
 The library opens as a list. Select a title to read or edit it, use a tag to narrow the list, or open the connections icon to navigate linked items. The grid remains available beside the sort menu.
 
-Choose **Keep this library** in a sample session before it expires to set your own local username and password. The existing account keeps its workspaces, including the sample content. The server replaces its temporary session. Signing out before conversion ends access to the sample. To start fresh, use **Create a local account** on the sign-in page. Local accounts keep their data in PostgreSQL across sign-outs. There is no password recovery.
+Choose **Keep this library** in a sample session before it expires to set your own local username and password. The existing account keeps its workspaces, including the sample content. The server replaces its temporary session. Signing out before conversion ends access to the sample. To start fresh, use **Create a local account** on the sign-in page. Local accounts keep their data in PostgreSQL across sign-outs. For accounts on version 0.17 or newer, [set up recovery](windows-release.md#conversations-and-recovery) before losing your password.
 
 ## Check answers against a changing source
 

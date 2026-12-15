@@ -4,8 +4,10 @@ import { LoaderCircle, X } from "lucide-react";
 export function Brand() {
   return (
     <div className="brand">
-      <img alt="" src="/static/mark.svg" width="27" height="27" />
-      Cortex
+      <img alt="" src="/static/mark.svg?v=17" width="35" height="35" />
+      <span aria-label="Cortex">
+        corte<i>x</i>
+      </span>
     </div>
   );
 }

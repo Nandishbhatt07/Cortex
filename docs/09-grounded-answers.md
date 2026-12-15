@@ -4,7 +4,7 @@ Ask a short factual question in English about the active workspace. Each finding
 
 ## Run the demo
 
-Follow the [local setup](../README.md#run-locally). Install the two CPU models once with `uv run --locked python model_files.py --answers`. This checks SHA-256 digests pinned in [model_files.py](../model_files.py). The additional [quantized ONNX files](https://huggingface.co/Xenova/flan-t5-base/tree/c6a1b98a4a35e1063d88edaceef4dc52cf3b2784/onnx) and tokenizer for [FLAN-T5 Base](https://huggingface.co/google/flan-t5-base) occupy 277,087,640 bytes. They stay under the ignored `.local/` directory. Questions and source text stay on the local server. Cortex does not persist conversations.
+Follow the [local setup](../README.md#run-locally). Install the two CPU models once with `uv run --locked python model_files.py --answers`. This checks SHA-256 digests pinned in [model_files.py](../model_files.py). The additional [quantized ONNX files](https://huggingface.co/Xenova/flan-t5-base/tree/c6a1b98a4a35e1063d88edaceef4dc52cf3b2784/onnx) and tokenizer for [FLAN-T5 Base](https://huggingface.co/google/flan-t5-base) occupy 277,087,640 bytes. They stay under the ignored `.local/` directory. Questions and source text stay on the local server. The original Ask view keeps follow-ups in the tab. The separate [Conversations view](windows-release.md#conversations-and-recovery) stores its history in PostgreSQL.
 
 Choose **Explore a sample library**, let the worker index the items, then open **Ask Cortex** in **Research lab**. On a narrow screen, choose the speech bubble. Use Enter to submit or Shift+Enter for another line. Open the citation to compare the answer with the highlighted passage, then choose **Back to answer**.
 
