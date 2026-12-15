@@ -1,8 +1,8 @@
 # Cortex
 
-Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, review suggestions by meaning, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs using keyword, semantic or hybrid retrieval. Use **Ask Cortex** to ask one or two questions, compare passages across sources and open the exact version behind each answer. Ask a short follow-up about a cited item to check its latest version. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
+Cortex is a personal second brain for capturing what you notice, following up on commitments and connecting new thoughts with earlier work. Start in [Today](docs/14-daily-memory.md). Write a thought, include a task or a #tag, choose links and set a private review date. Return to unfinished tasks and earlier ideas. Search by keyword or meaning, gather passages across your writing and save your own conclusion as a linked note.
 
-**Local use only.** Run on loopback with synthetic data. Accounts control HTTP access. Anyone with access to the database or the local credentials can read the underlying notes. There is no account recovery, login throttling, or production deployment yet.
+**Local release.** After setup on Windows, double-click **Start Cortex.cmd** to start the existing portable database and app. Open [Cortex](http://127.0.0.1:8030/). Keep the terminal open. Create a local login for ongoing use or use **Keep this library** in a temporary sample session. Use a unique password. Stay on loopback and avoid sensitive material. Sign-in attempts are throttled, but there is no account recovery or public production deployment. Database and backup access exposes underlying content.
 
 For the checked local release, see [deployment and recovery](docs/10-local-release.md). The portable app listens on port 8030. The optional release container uses 8040 and a separate database. Check [readiness](http://127.0.0.1:8030/health/ready) for the running API version.
 
@@ -54,6 +54,8 @@ Open [Cortex](http://127.0.0.1:8030/) or the [interactive API](http://127.0.0.1:
 
 ## Try the demo
 
+For everyday use, start with [the daily journal walkthrough](docs/14-daily-memory.md). The optional seeded library below is useful for reproducing test cases.
+
 1. Choose **Explore a sample library** if signed out. Under **Connections**, select **Graph traversal** and follow **NetworkX library**. New sample workspaces include this link. Use **Manage links** to add your own. Switch back to **Library**.
 2. Choose **Add item**. Enter a title, a source URL and the tags `research, graphs`. Save, then check **Bookmarks**. Cortex stores the URL without downloading the page.
 3. Choose **New workspace** in the sidebar. Switch back to **Research lab** to find the saved item.
@@ -85,6 +87,7 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 ## Project guide
 
 - [Roadmap and engineering decisions](docs/roadmap.md)
+- [Daily writing, tasks, review and connected reflections](docs/14-daily-memory.md)
 - [Follow-up questions, permanent local accounts and live verification](docs/13-follow-ups.md)
 - [Suggested connections and passage ranking](docs/12-suggested-connections.md)
 - [Compare sources and ask two questions](docs/11-compare-sources.md)

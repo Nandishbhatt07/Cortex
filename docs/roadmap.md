@@ -17,6 +17,8 @@ Each milestone ends with a demonstration, a test of what can go wrong and a shor
 | 11 · Compare sources | Keep multiple citations and answer two questions independently | Show differing dates in two items, a missing answer, and revocation during the second question. |
 | 12 · Suggested connections | Find related items by meaning and let the user choose links | Compare suggestions with shared tags and check duplicate links, workspace boundaries and viewer restrictions. |
 | 13 · Follow-up questions | Use short-lived conversational context and refreshed citations | Resolve a reference, change topics and verify that removed access or switching workspaces clears context. |
+| 14 · Daily memory | Capture ideas, connect them while writing, track tasks and revisit conclusions | Verify real save retries, conflict handling, private scheduling and links across unfamiliar notes. |
+| 15 · Retrieval quality in everyday use | Measure missed memories, misleading passages and usefulness on unseen prompts | Record independently written examples, compare with keyword search and publish recall, citation accuracy and latency. |
 
 ## Engineering record
 
@@ -110,6 +112,14 @@ Keep a source ID for five minutes in the open question dialog. Resolve simple En
 
 Convert the current sample account in place with an explicit opt-in. This preserves item IDs, revisions and links without a copy step. In one transaction, require that the account is still temporary, set its username and password hash, revoke prior sessions and start a new session. A conflicting name leaves the original library unchanged.
 
+### Decision 018 · Keep shared tasks in notes and review dates per reader
+
+Derive unfinished tasks from Markdown so completion edits a revision users can recover. Store review dates in a separate table keyed by account and item so a private reminder does not alter anyone else's queue. A separate task service could support assignment and dependencies, but would add a second source of truth for a simple checklist.
+
+### Decision 019 · Connect writing to earlier ideas before saving
+
+Use an idle interval and a short paragraph query against the existing workspace index. Let the writer accept links explicitly. Write the new note, optional links, review date and retry receipt in a single transaction. Keep the sentence excerpts and source versions available when the answer model cannot extract a short answer. This limits speculative claims but leaves interpretation to the writer.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -130,3 +140,4 @@ Convert the current sample account in place with an explicit opt-in. This preser
 | 2026-12-15 | [Milestone 11](11-compare-sources.md) local demo verified, review open | 56 backend, 29 frontend and 2 popup tests passed. Verified paired answers, opening the second source and a partial answer in the browser. The local model returned Tuesday and Friday from a note and an uploaded schedule. TypeScript, lockfile verification and production export passed. Student walkthrough and remote CI remain pending. |
 | 2026-12-15 | [Milestone 12](12-suggested-connections.md) local demo verified, review open | Version 0.12.0 passed 60 backend, 32 frontend and 2 simulated popup tests, the lockfile check, TypeScript and the production build. Verified a suggested link from NetworkX library to Building a knowledge map, checked the updated graph and removed the test link. Reviewed the library at 375, 783 and 1366 px. Portable PostgreSQL handled scoring. Native pgvector, remote CI and the student walkthrough remain unverified. |
 | 2026-12-15 | [Milestone 13](13-follow-ups.md) local demo verified, review open | Version 0.13.0 passed 65 backend, 37 frontend and 2 simulated popup tests, TypeScript, the lockfile check and the production build. Live HTTP verification returned room 420, then 653 after an edit and 404 after deletion. Verified the graph follow-up and its exact citation in the browser. Reviewed the file list at 375, 783 and 1366 px. PostgreSQL integration tests verified keeping the library across sign-out and login. Student walkthrough, real extension toolbar and remote CI remain pending. |
+| 2026-12-15 | [Milestone 14](14-daily-memory.md) local journal verified, review open | Ran 71 backend tests, then reran 25 answer and memory tests including a new regression. 42 frontend and 2 simulated popup tests, TypeScript, the lockfile check and static export passed. Live HTTP checks verified a checkout incident and its later fix, task persistence, retry handling, private reviews and stale edit rejection. Checked related notes while writing at 375 and 783 px. Student walkthrough, remote CI, installed extension and production deployment remain open. |

@@ -59,6 +59,11 @@ jobs:
           curl -fsS http://127.0.0.1:8040/health/ready
           curl -fsS http://127.0.0.1:8040/ | grep -q '/_next/'
           docker compose exec -T db psql -U postgres -d cortex -Atc "SELECT rolsuper FROM pg_roles WHERE rolname='cortex'" | grep -qx f
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.8"
+      - name: Verify capture, review, graph links and real model answers over HTTP
+        run: uv run --locked --only-dev python check_live.py --port 8040 --seed 14
       - name: Package a version tag for local installation
         if: startsWith(github.ref, 'refs/tags/v')
         run: docker image save "cortex-local:$CORTEX_TAG" | gzip > cortex.tar.gz
