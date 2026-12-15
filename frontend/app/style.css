@@ -2237,6 +2237,20 @@ nav[aria-label="Library views"] {
   color: var(--ink);
   border-color: var(--accent);
 }
+.reflection p {
+  white-space: pre-wrap;
+  margin-block: 12px;
+  font: 18px/1.55 Georgia, serif;
+  color: var(--ink);
+}
+.reflection small, .reflection summary {
+  color: var(--muted);
+  font-size: 12px;
+}
+.reflection summary {
+  margin-top: 10px;
+  cursor: pointer;
+}
 .passage {
   margin-top: 16px;
 }

@@ -65,6 +65,7 @@ export async function api<T>(
   revision?: string,
 ): Promise<T> {
   const file = typeof File !== "undefined" && data instanceof File ? data : null;
+  const timeout = AbortSignal.timeout(path.endsWith("/reflect") ? 150000 : 15000);
   let response: Response;
   try {
     response = await fetch(path, {
@@ -83,9 +84,7 @@ export async function api<T>(
             : {}),
       },
       body: file ?? JSON.stringify(data),
-      signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-        : AbortSignal.timeout(15000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
   } catch {
     throw new RequestError("Cannot reach Cortex. Check the server and try again.", 0);

@@ -1,5 +1,7 @@
 # Cortex
 
+**Local AI reflection on Windows** — Open **Ask Cortex → Reflect** and choose **All workspaces I own** to compare writing across libraries. For a fresh install, run `.\install_reflection.ps1` in PowerShell after the normal setup. [Read the model setup, limits and live check](docs/15-reflect.md).
+
 Cortex is a personal second brain for capturing what you notice, following up on commitments and connecting new thoughts with earlier work. Start in [Today](docs/14-daily-memory.md). Write a thought, include a task or a #tag, choose links and set a private review date. Return to unfinished tasks and earlier ideas. Search by keyword or meaning, gather passages across your writing and save your own conclusion as a linked note.
 
 **Local release.** After setup on Windows, double-click **Start Cortex.cmd** to start the existing portable database and app. Open [Cortex](http://127.0.0.1:8030/). Keep the terminal open. Create a local login for ongoing use or use **Keep this library** in a temporary sample session. Use a unique password. Stay on loopback and avoid sensitive material. Sign-in attempts are throttled, but there is no account recovery or public production deployment. Database and backup access exposes underlying content.

@@ -8,10 +8,33 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import { QuickNote } from "./today";
-import { api, collection, message, RequestError, Workspace, Item } from "./library";
+import {
+  api,
+  collection,
+  message,
+  RequestError,
+  Workspace,
+  Item,
+} from "./library";
 import { Modal } from "./shared";
 
-type Citation = { note_id: number; title: string; at: string; fingerprint: string; quote: string };
+type Citation = {
+  note_id: number;
+  title: string;
+  at: string;
+  fingerprint: string;
+  quote: string;
+  workspace_id?: number;
+  workspace?: string;
+  number?: number;
+};
+type Reflection = {
+  question: string;
+  answer: string;
+  indexing: number;
+  memories: Citation[];
+  sources: number[];
+};
 type Finding = { answer: string; citation: Citation };
 type Section = {
   question: string;
@@ -20,10 +43,23 @@ type Section = {
   recurring?: string[];
 };
 type Result = {
+  reflection?: Reflection;
   indexing: number;
   status: "answered" | "insufficient" | "gathered";
   sections: Section[];
 };
+
+function reflectionResult(row: Reflection): Result {
+  const passages = row.memories.filter((memory) =>
+    row.sources.includes(memory.number!),
+  );
+  return {
+    reflection: row,
+    status: passages.length ? "gathered" : "insufficient",
+    indexing: row.indexing,
+    sections: [{ question: row.question, findings: [], passages }],
+  };
+}
 type Evidence = {
   title: string;
   body: string;
@@ -37,8 +73,10 @@ const contextLifetime = 5 * 60 * 1000;
 function sourcesOf(result?: Result) {
   const sources = new Map<number, string>();
   for (const section of result?.sections ?? []) {
-    for (const citation of section.passages ?? []) sources.set(citation.note_id, citation.title);
-    for (const { citation } of section.findings) sources.set(citation.note_id, citation.title);
+    for (const citation of section.passages ?? [])
+      sources.set(citation.note_id, citation.title);
+    for (const { citation } of section.findings)
+      sources.set(citation.note_id, citation.title);
   }
   return sources;
 }
@@ -87,8 +125,8 @@ function AnswerSections({
   return (
     <div className="askAnswer" aria-live="polite">
       <h3>
-        {gathered ? "From your notes" : paired ? "Two questions" : "Answer"} · {ids.length}{" "}
-        {ids.length === 1 ? "source" : "sources"}
+        {gathered ? "From your notes" : paired ? "Two questions" : "Answer"} ·{" "}
+        {ids.length} {ids.length === 1 ? "source" : "sources"}
       </h3>
       {sections.map(({ question, findings, passages, recurring }, index) => {
         const groups = new Map<string, Citation[]>();
@@ -101,7 +139,9 @@ function AnswerSections({
           <section key={index} className="askSection">
             <h4>{question}</h4>
             {!!recurring?.length && (
-              <p className="recurring">Across these sources · {recurring.join(" · ")}</p>
+              <p className="recurring">
+                Across these sources · {recurring.join(" · ")}
+              </p>
             )}
             {!findings.length && !gathered && (
               <p>
@@ -123,11 +163,21 @@ function AnswerSections({
                     <blockquote>
                       <Highlight text={cite.quote} match={answer} />
                     </blockquote>
-                    <button className="askSource" onClick={() => open(cite)} disabled={busy}>
-                      {ids.length > 1 ? <b>{ids.indexOf(cite.note_id) + 1}</b> : <FileText />}
+                    <button
+                      className="askSource"
+                      onClick={() => open(cite)}
+                      disabled={busy}
+                    >
+                      {ids.length > 1 ? (
+                        <b>{ids.indexOf(cite.note_id) + 1}</b>
+                      ) : (
+                        <FileText />
+                      )}
                       <span>
                         {cite.title}
-                        <small>Open source · {new Date(cite.at).toLocaleDateString()}</small>
+                        <small>
+                          Open source · {new Date(cite.at).toLocaleDateString()}
+                        </small>
                       </span>
                       <ChevronRight />
                     </button>
@@ -135,15 +185,24 @@ function AnswerSections({
                 ))}
               </div>
             ))}
-            {!!findings.length && !!passages?.length && <h4>Related writing</h4>}
+            {!!findings.length && !!passages?.length && (
+              <h4>Related writing</h4>
+            )}
             {passages?.map((cite) => (
               <div className="askEvidence passage" key={cite.note_id}>
                 <blockquote>{cite.quote}</blockquote>
-                <button className="askSource" onClick={() => open(cite)} disabled={busy}>
-                  <FileText />
+                <button
+                  className="askSource"
+                  onClick={() => open(cite)}
+                  disabled={busy}
+                >
+                  {cite.number ? <b>{cite.number}</b> : <FileText />}
                   <span>
                     {cite.title}
-                    <small>Open source · {new Date(cite.at).toLocaleDateString()}</small>
+                    <small>
+                      {cite.workspace && cite.workspace + " · "}Open source ·{" "}
+                      {new Date(cite.at).toLocaleDateString()}
+                    </small>
                   </span>
                   <ChevronRight />
                 </button>
@@ -165,7 +224,10 @@ export function Ask({
   close: () => void;
   saved?: (item: Item) => void;
 }) {
-  const [gather, setGather] = useState(false);
+  const [tab, setTab] = useState("Ask");
+  const gather = tab === "Gather notes";
+  const reflect = tab === "Reflect";
+  const [owned, setOwned] = useState(false);
   const [writing, setWriting] = useState(false);
   const modified = useRef(false);
   const [contextId, setContextId] = useState<number>();
@@ -180,6 +242,7 @@ export function Ask({
   useEffect(() => () => request.current?.abort(), []);
 
   const sources = sourcesOf(result);
+  const reflection = result?.reflection;
   const hasPassages = result?.sections?.some((s) => s.passages?.length);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -208,12 +271,25 @@ export function Ask({
     request.current = controller;
     const { signal } = controller;
     setError("");
-    setBusy(cite ? "Opening source…" : "Checking your workspace…");
+    setBusy(
+      cite
+        ? "Opening source…"
+        : reflect
+          ? "Reading your memories with local Qwen3…"
+          : "Checking your workspace…",
+    );
     try {
       if (cite) {
-        const params = new URLSearchParams({ at: cite.at, fingerprint: cite.fingerprint });
+        const params = new URLSearchParams({
+          at: cite.at,
+          fingerprint: cite.fingerprint,
+        });
         const row = await api<Evidence>(
-          collection(space.id) + "/" + cite.note_id + "/evidence?" + params,
+          collection(cite.workspace_id ?? space.id) +
+            "/" +
+            cite.note_id +
+            "/evidence?" +
+            params,
           "GET",
           undefined,
           signal,
@@ -221,6 +297,20 @@ export function Ask({
         if (!signal.aborted) setSource({ ...row, quote: cite.quote });
       } else {
         setQuestion(value);
+        if (reflect) {
+          setResult(undefined);
+          const row = await api<Reflection>(
+            "/api/workspaces/" + space.id + "/reflect",
+            "POST",
+            { question: value, scope: owned ? "owned" : "workspace" },
+            signal,
+          );
+          if (!signal.aborted) {
+            setResult(reflectionResult(row));
+            if (row.answer) setQuestion("");
+          }
+          return;
+        }
         const row = await api<Result>(
           "/api/workspaces/" + space.id + "/ask",
           "POST",
@@ -235,17 +325,32 @@ export function Ask({
           setResult(row);
           const ids = Array.from(sourcesOf(row).keys());
           const direct = Array.from(
-            new Set(row.sections?.flatMap((s) => s.findings.map((f) => f.citation.note_id)) ?? []),
+            new Set(
+              row.sections?.flatMap((s) =>
+                s.findings.map((f) => f.citation.note_id),
+              ) ?? [],
+            ),
           );
-          setContextId(direct.length === 1 ? direct[0] : ids.length === 1 ? ids[0] : undefined);
+          setContextId(
+            direct.length === 1
+              ? direct[0]
+              : ids.length === 1
+                ? ids[0]
+                : undefined,
+          );
           setExpires(!gather && ids.length ? Date.now() + contextLifetime : 0);
           if (row.status !== "insufficient" || ids.length) setQuestion("");
-          else if (contextId && row.sections?.length === 1) setQuestion(row.sections[0].question);
+          else if (contextId && row.sections?.length === 1)
+            setQuestion(row.sections[0].question);
         }
       }
     } catch (err) {
       if (signal.aborted) return;
-      if (err instanceof RequestError && [401, 403, 404, 409].includes(err.status)) clearContext();
+      if (
+        err instanceof RequestError &&
+        [401, 403, 404, 409].includes(err.status)
+      )
+        clearContext();
       setError(message(err));
     } finally {
       if (!signal.aborted) setBusy("");
@@ -254,7 +359,10 @@ export function Ask({
 
   if (writing && result && saved) {
     const cancel = () => {
-      if (!modified.current || confirm("Discard your changes to this linked note?")) {
+      if (
+        !modified.current ||
+        confirm("Discard your changes to this linked note?")
+      ) {
         modified.current = false;
         setWriting(false);
       }
@@ -263,6 +371,7 @@ export function Ask({
       .map((section) =>
         [
           section.question,
+          ...(reflection ? ["AI reflection · " + reflection.answer] : []),
           ...section.findings.map((f) => f.answer + " — " + f.citation.title),
           ...(section.passages ?? []).map((p) => p.quote + " — " + p.title),
         ].join("\n\n"),
@@ -271,7 +380,8 @@ export function Ask({
     return (
       <Modal title="Linked note" close={cancel}>
         <p className="linkedIntro">
-          Edit this draft or write your own reflection. The original items will appear as links.
+          Edit this draft or write your own reflection. The original items will
+          appear as links.
         </p>
         <QuickNote
           space={space}
@@ -315,7 +425,7 @@ export function Ask({
     <Modal title="Ask Cortex" close={close}>
       <section className="askPanel">
         <div className="askScope">
-          <LockKeyhole /> {space.name}
+          <LockKeyhole /> {reflect && owned ? "All my workspaces" : space.name}
           {result && (
             <button
               className="text"
@@ -331,15 +441,15 @@ export function Ask({
           )}
         </div>
         <div className="askTabs">
-          {["Ask", "Gather notes"].map((name, index) => (
+          {["Ask", "Reflect", "Gather notes"].map((name) => (
             <button
               key={name}
               disabled={!!busy}
-              aria-pressed={gather === !!index}
+              aria-pressed={tab === name}
               onClick={() => {
-                if (gather !== !!index) {
+                if (tab !== name) {
                   clearContext();
-                  setGather(!!index);
+                  setTab(name);
                 }
               }}
             >
@@ -347,13 +457,31 @@ export function Ask({
             </button>
           ))}
         </div>
+        {reflect && (
+          <label className="followSource">
+            Search
+            <select
+              value={owned ? "owned" : "workspace"}
+              disabled={!!busy}
+              onChange={(event) => {
+                clearContext();
+                setOwned(event.target.value === "owned");
+              }}
+            >
+              <option value="workspace">This workspace</option>
+              <option value="owned">All workspaces I own</option>
+            </select>
+          </label>
+        )}
         {expires > 0 && sources.size > 0 && (
           <label className="followSource">
             Follow-up source
             <select
               disabled={!!busy}
               value={contextId ?? ""}
-              onChange={(event) => setContextId(Number(event.target.value) || undefined)}
+              onChange={(event) =>
+                setContextId(Number(event.target.value) || undefined)
+              }
             >
               <option value="">Whole workspace</option>
               {Array.from(sources, ([id, title]) => (
@@ -377,24 +505,31 @@ export function Ask({
             enterKeyHint="send"
             aria-label="Question"
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
                 e.preventDefault();
                 void run(question);
               }
             }}
             maxLength={1800}
             placeholder={
-              gather
-                ? "What topic are you thinking about?"
-                : contextId
-                  ? "Ask a follow-up"
-                  : "Ask about your workspace"
+              reflect
+                ? "What patterns do you see in my study habits?"
+                : gather
+                  ? "What topic are you thinking about?"
+                  : contextId
+                    ? "Ask a follow-up"
+                    : "Ask about your workspace"
             }
             value={question}
             readOnly={!!busy}
             onChange={(e) => {
               setQuestion(e.target.value);
-              if (result?.status === "insufficient" && !hasPassages) clearContext();
+              if (result?.status === "insufficient" && !hasPassages)
+                clearContext();
               setError("");
             }}
           />
@@ -415,9 +550,11 @@ export function Ask({
         {error && <p role="alert">{error}</p>}
         {!busy && !error && !result && (
           <p>
-            {gather
-              ? "Find ideas across your workspace and bring them together in one linked note."
-              : "Ask in your own words. Open any source to check the answer."}
+            {reflect
+              ? "Qwen3 runs on this computer. It compares up to 12 relevant or recent passages and shows its sources. Each question starts fresh."
+              : gather
+                ? "Find ideas across your workspace and bring them together in one linked note."
+                : "Ask in your own words. Open any source to check the answer."}
           </p>
         )}
         {result?.status === "answered" && (
@@ -429,6 +566,40 @@ export function Ask({
                 : "Select a source for a short follow-up, or ask a full question."}
           </p>
         )}
+        {reflection && (
+          <section className="reflection" aria-live="polite">
+            <h4>{reflection.question}</h4>
+            {reflection.answer && <p>{reflection.answer}</p>}
+            <small>
+              Local Qwen3 · {reflection.memories.length} passages considered.
+              Check interpretations against the originals.
+            </small>
+            {reflection.memories.length > reflection.sources.length && (
+              <details>
+                <summary>Other passages considered</summary>
+                {reflection.memories
+                  .filter((m) => !reflection.sources.includes(m.number!))
+                  .map((m) => (
+                    <button
+                      key={m.note_id}
+                      className="askSource"
+                      disabled={!!busy}
+                      onClick={() => void run(question, m)}
+                    >
+                      <b>{m.number}</b>
+                      <span>
+                        {m.title}
+                        <small>
+                          {m.workspace} · {m.quote}
+                        </small>
+                      </span>
+                      <ChevronRight />
+                    </button>
+                  ))}
+              </details>
+            )}
+          </section>
+        )}
         {result && (result.status === "answered" || hasPassages) && (
           <AnswerSections
             gathered={gather || result.status === "gathered"}
@@ -437,19 +608,33 @@ export function Ask({
             open={(cite) => void run(question, cite)}
           />
         )}
-        {!!sources.size && saved && space.role !== "viewer" && (
-          <button className="outline" disabled={!!busy} onClick={() => setWriting(true)}>
-            Make a linked note
-          </button>
-        )}
-        {result?.status === "insufficient" && !hasPassages && !result.indexing && (
-          <div role="status">
-            <strong>I couldn’t find enough evidence.</strong>
-            <p>Try a more specific question or search the library for related passages.</p>
-          </div>
-        )}
+        {!!sources.size &&
+          saved &&
+          space.role !== "viewer" &&
+          !(reflect && owned) && (
+            <button
+              className="outline"
+              disabled={!!busy}
+              onClick={() => setWriting(true)}
+            >
+              Make a linked note
+            </button>
+          )}
+        {result?.status === "insufficient" &&
+          !hasPassages &&
+          !result.indexing && (
+            <div role="status">
+              <strong>I couldn’t find enough evidence.</strong>
+              <p>
+                Try a more specific question or search the library for related
+                passages.
+              </p>
+            </div>
+          )}
         {!!result?.indexing && (
-          <p role="status">Some items are still being indexed. Ask again in a moment.</p>
+          <p role="status">
+            Some items are still being indexed. Ask again in a moment.
+          </p>
         )}
       </section>
     </Modal>
