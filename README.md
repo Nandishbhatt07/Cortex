@@ -8,6 +8,19 @@ Cortex is a personal second brain for capturing what you notice, following up on
 
 For the checked local release, see [deployment and recovery](docs/10-local-release.md). The portable app listens on port 8030. The optional release container uses 8040 and a separate database. Check [readiness](http://127.0.0.1:8030/health/ready) for the running API version.
 
+## Private Windows release
+
+Use the [offline installation guide](docs/windows-release.md) for an existing release ZIP. The archive starts a new database. To retain the current library, run **Start Cortex.cmd** from the original project folder.
+
+To build from a trusted Windows x64 checkout, complete the frontend, database and model setup below, including Reflect. Use a standalone CPython 3.13 installation and PowerShell 7. On first setup pass its directory to `./setup_runtime.ps1 -PythonHome <directory>`. The script copies Python and uv into `.local/runtime`. On subsequent runs use `./setup_runtime.ps1 -Offline` with the populated local dependency cache. The launcher uses the project's virtual environment, excludes user Python paths and puts temporary files in `.local/tmp`. Windows components and drivers still depend on the host. Git and Node.js are build tools.
+
+From a clean, trusted build directory with a current frontend export, build and test the archive before distribution. Use a fresh output path per version. The smoke test executes bundled binaries and creates a disposable PostgreSQL cluster. Use only your own trusted archive and digest.
+
+```powershell
+.\.venv\Scripts\python.exe package_windows.py
+.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.15.0-windows-x64.zip --sha256 <trusted-digest>
+```
+
 ## Run locally
 
 Run these commands from the repository root with [uv](https://docs.astral.sh/uv/) and Node.js 22 with npm installed. Choose one database setup. Both use port 55432. Keep the same database and configuration across restarts.

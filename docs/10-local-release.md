@@ -19,7 +19,7 @@ Release mode requires an exported browser app and loads both verified models bef
 | [Readiness](http://127.0.0.1:8030/health/ready) | 200, ready and version | Configured worker threads are alive and the library view is readable |
 | Readiness during a dependency failure | 503, unavailable | Check the PostgreSQL service and worker logs before routing work here |
 
-Readiness cannot detect stalled work inside a live thread. Check a small document import and a sample question after upgrades. Request logs include route template, method, status and elapsed milliseconds. Successful probes are omitted. The launch command disables Uvicorn's raw access log. Treat diagnostic logs as private.
+From 0.15.0 each background worker must complete its first successful queue check and report progress within the last 120 seconds. An idle poll counts. A live but stalled worker causes HTTP 503 until it recovers. This does not prove that a specific job succeeded. Check a small document import and a sample question after upgrades. Request logs include route template, method, status and elapsed milliseconds. Successful probes are omitted. The launch command disables Uvicorn's raw access log. Treat diagnostic logs as private.
 
 ## Separate Compose installation
 
