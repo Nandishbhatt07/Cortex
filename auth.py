@@ -102,8 +102,24 @@ def keep_library(data: Credentials, user: User, db: DB, request: Request, respon
     return {**row, "demo": False}
 
 
+def limit_login(db, address, username):
+    """Limit bursts before expensive password verification, across app processes."""
+    db.execute("DELETE FROM login_windows WHERE started_at < now() - interval '1 minute'")
+    for key, limit in [(f"address:{address}", 40), (f"login:{address}:{username}", 8)]:
+        count = db.execute("""INSERT INTO login_windows(bucket,attempts) VALUES (%s,1)
+                              ON CONFLICT (bucket) DO UPDATE SET attempts=login_windows.attempts+1
+                              RETURNING attempts""", (digest(key),)).fetchone()["attempts"]
+        if count > limit:
+            db.commit()
+            raise HTTPException(429, "Too many sign-in attempts. Try again in a minute.",
+                                headers={"Retry-After": "60"})
+    # Failed credentials roll back their transaction, so commit the attempt first.
+    db.commit()
+
+
 @router.post("/login")
 def login(data: Credentials, db: DB, request: Request, response: Response):
+    limit_login(db, request.client.host if request.client else "local", data.username)
     row = db.execute("SELECT id, password_hash FROM accounts WHERE username = %s",
                      (data.username,)).fetchone()
     try:

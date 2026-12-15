@@ -1,4 +1,7 @@
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Header, HTTPException, Response
+from pydantic import AwareDatetime
+
+from memory import ListedNote
 
 from auth import DB, User
 from permissions import Space, Writable, required
@@ -34,12 +37,16 @@ collection = "/{workspace_id}/notes"
 item = collection + "/{note_id}"
 
 
-@router.get(collection)
-def list_notes(space: Space, db: DB) -> list[Note]:
-    return db.execute(
-        "SELECT * FROM library_items WHERE workspace_id=%s ORDER BY updated_at DESC, id DESC",
-        (space,),
-    ).fetchall()
+@router.get(collection, response_model_exclude_unset=True)
+def list_notes(space: Space, db: DB, user: User) -> list[ListedNote]:
+    rows = db.execute("""SELECT i.*,r.review_on FROM library_items i
+                         LEFT JOIN reviews r ON r.note_id=i.id AND r.account_id=%s
+                         WHERE i.workspace_id=%s ORDER BY i.updated_at DESC, i.id DESC""",
+                      (user["id"], space)).fetchall()
+    for row in rows:
+        if row["review_on"] is None:
+            del row["review_on"]
+    return rows
 
 
 @router.post(collection, status_code=201)
@@ -58,8 +65,20 @@ def read_note(note_id: Identifier, space: Space, db: DB) -> Note:
                                (note_id, space)).fetchone())
 
 
+def check_revision(db, space, note_id, expected):
+    if expected is None:
+        return
+    current = required(db.execute("""SELECT updated_at FROM notes
+                                     WHERE workspace_id=%s AND id=%s FOR UPDATE""",
+                                  (space, note_id)).fetchone())
+    if current["updated_at"] != expected:
+        raise HTTPException(409, "This item changed. Copy your draft and reload to see the latest version.")
+
+
 @router.put(item)
-def update_note(note_id: Identifier, data: NoteInput, space: Writable, db: DB) -> Note:
+def update_note(note_id: Identifier, data: NoteInput, space: Writable, db: DB,
+                x_cortex_revision: AwareDatetime | None = Header(None)) -> Note:
+    check_revision(db, space, note_id, x_cortex_revision)
     if data.source_url and db.execute(
         "SELECT 1 FROM library_items WHERE id=%s AND workspace_id=%s AND filename IS NOT NULL",
         (note_id, space),
@@ -74,6 +93,8 @@ def update_note(note_id: Identifier, data: NoteInput, space: Writable, db: DB) -
 
 
 @router.delete(item, status_code=204)
-def delete_note(note_id: Identifier, space: Writable, db: DB):
+def delete_note(note_id: Identifier, space: Writable, db: DB,
+                x_cortex_revision: AwareDatetime | None = Header(None)):
+    check_revision(db, space, note_id, x_cortex_revision)
     required(db.execute("DELETE FROM notes WHERE id=%s AND workspace_id=%s RETURNING id",
                         (note_id, space)).fetchone())

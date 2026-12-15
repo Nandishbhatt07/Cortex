@@ -7,7 +7,7 @@ import unicodedata
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 import answer_model
 from auth import DB, account
@@ -19,8 +19,9 @@ router = APIRouter(prefix="/api/workspaces")
 
 
 class Question(Input):
-    question: str = Field(min_length=1, max_length=256)
+    question: str = Field(min_length=1, max_length=1800)
     context_id: Identifier | None = None
+    mode: Literal["facts", "ask", "gather"] = "facts"
 
     @field_validator("question")
     @classmethod
@@ -28,9 +29,13 @@ class Question(Input):
         if not value.strip():
             raise ValueError("Enter a question")
         value = " ".join(value.split())
-        if len(split_questions(value)) > 2:
-            raise ValueError("Ask at most two questions")
         return value
+
+    @model_validator(mode="after")
+    def check_limits(self):
+        if self.mode == "facts" and (len(self.question) > 256 or len(split_questions(self.question)) > 2):
+            raise ValueError("Ask at most two short questions in facts mode")
+        return self
 
 
 def split_questions(value):
@@ -84,10 +89,12 @@ class Finding(BaseModel):
 class Section(BaseModel):
     question: str
     findings: list[Finding]
+    passages: list[Citation] = Field(default_factory=list, exclude_if=lambda rows: not rows)
+    recurring: list[str] = Field(default_factory=list, exclude_if=lambda rows: not rows)
 
 
 class Answer(BaseModel):
-    status: Literal["answered", "insufficient"]
+    status: Literal["answered", "insufficient", "gathered"]
     indexing: int
     sections: list[Section]
     # Keep the leading result available to older single-answer clients.
@@ -148,7 +155,9 @@ def suspicious(value):
 
 
 def extract(question, title, passage, deadline):
-    context = f"{title}. {passage}"
+    # Quick captures derive their title from the body. Repeating that sentence
+    # in the prompt can change the answerability verdict.
+    context = passage if passage.startswith(title.removesuffix("…")) else f"{title}. {passage}"
     verdict = answer_model.generate(
         f"Context: {context}\nQuestion: {question}\n"
         "Is this question answerable from the context? Answer yes or no.", deadline)
@@ -209,11 +218,106 @@ def answer_from(rows, question, deadline, *, follow_up=False):
     return Section(question=question, findings=findings)
 
 
+def gather_passages(rows, question, findings):
+    """Build a short extractive brief. Keep one original passage per distinct item."""
+    used = {f.citation.note_id for f in findings}
+    terms = set(re.findall(r"\w{4,}", question.casefold()))
+    seen = set()
+    passages = []
+    for row in rows:
+        quote = row["excerpt"]
+        if (row["id"] in used or not quote or quote not in row["body"]
+                or row["similarity"] is None or row["similarity"] < 0.30
+                or suspicious(row["title"]) or suspicious(row["body"])):
+            continue
+        # Prefer a complete sentence that contains the user's terms. Preserve
+        # the passage for paraphrases with no literal overlap.
+        sentences = re.split(r"(?<=[.!?])\s+|\n+", quote)
+        if len(quote) > 240 and len(sentences) > 1:
+            overlap = [len(terms.intersection(re.findall(r"\w+", s.casefold()))) for s in sentences]
+            if max(overlap):
+                quote = sentences[overlap.index(max(overlap))]
+        key = " ".join(quote.casefold().split())
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        used.add(row["id"])
+        passages.append(Citation(note_id=row["id"], title=row["title"], at=row["updated_at"],
+                                 fingerprint=fingerprint(row), quote=quote))
+        if len(passages) == 5:
+            break
+    return passages
+
+
+def recurring_terms(passages):
+    """Find phrases actually present in two or more distinct sources."""
+    stop = set("and are but can did does for from had has have how into its more our should "
+               "that the their them then there these they this was were what when where which "
+               "who why will with would your you about after before also only some than use".split())
+    by_source = {}
+    for source in passages:
+        for sentence in re.split(r"[.!?\n,;:]", source.quote.casefold()):
+            words = re.findall(r"\b[\w-]+\b", sentence)
+            for i, word in enumerate(words):
+                if word in stop or len(word) < 3 or word.isnumeric():
+                    continue
+                for size in (1, 2, 3):
+                    phrase = words[i:i + size]
+                    if len(phrase) == size and phrase[-1] not in stop and len(phrase[-1]) >= 3:
+                        by_source.setdefault(" ".join(phrase), set()).add(source.note_id)
+    terms = sorted((key for key, ids in by_source.items() if len(ids) >= 2),
+                   key=lambda key: (-len(by_source[key]), -len(key.split()), -len(key), key))
+    selected = []
+    for term in terms:
+        if not any(term in prior for prior in selected):
+            selected.append(term)
+        if len(selected) == 4:
+            break
+    return selected
+
+
+def gather_topic(db, space, text):
+    # Search separate parts of a large reflection. Interleave the rankings so
+    # a densely covered first idea cannot displace every other idea.
+    parts = split_questions(text)
+    if len(parts) == 1 and len(text) <= 256:
+        queries = [text]
+    else:
+        queries = [text[i:i + 256] for i in range(0, len(text), 256)] if len(text) > 256 else parts
+        if len(queries) > 4:
+            queries = [queries[round(i * (len(queries) - 1) / 3)] for i in range(4)]
+    rankings = []
+    for part in queries:
+        query = SearchInput(q=part, mode="hybrid", limit=10)
+        rows, pending = ranked_rows(space, query, db, include_similarity=True)
+        rankings.append(rows[:query.limit])
+    rows = [rank[i] for i in range(10) for rank in rankings if len(rank) > i]
+    passages = gather_passages(rows, text, [])
+    if len(passages) == 1:
+        # One bounded expansion can connect a later observation to its origin.
+        # Require a shared phrase as well as a close semantic match.
+        seed = passages[0]
+        query = SearchInput(q=seed.quote[:256], mode="semantic", limit=6)
+        nearby, pending = ranked_rows(space, query, db, include_similarity=True)
+        close = [row for row in nearby[:query.limit]
+                 if row["id"] != seed.note_id and row["similarity"] >= 0.48]
+        for candidate in gather_passages(close, text, []):
+            if candidate.quote != seed.quote and any(
+                    " " in term for term in recurring_terms([seed, candidate])):
+                passages.append(candidate)
+            if len(passages) == 3:
+                break
+    section = Section(question=text, findings=[], passages=passages, recurring=recurring_terms(passages))
+    verify_sources(db, space, [section], current_only=True)
+    return Answer(status="gathered" if passages else "insufficient", indexing=pending, sections=[section])
+
+
 def verify_sources(db, space, sections, *, current_only=False):
     # Hold all cited items through commit. A concurrent deletion must not
     # invalidate an earlier citation while we're checking a later one.
     sources = {(f.citation.note_id, f.citation.at, f.citation.fingerprint)
                for section in sections for f in section.findings}
+    sources.update((p.note_id, p.at, p.fingerprint) for section in sections for p in section.passages)
     if not sources:
         return
     ids = {note_id for note_id, _, _ in sources}
@@ -229,23 +333,31 @@ def verify_sources(db, space, sections, *, current_only=False):
 
 @router.post("/{workspace_id}/ask")
 def ask(data: Question, request: Request, space: Space, db: DB) -> Answer:
-    questions, context_id = resolve_question(data, db, space)
+    explore = data.mode == "gather" or len(data.question) > 256 or len(split_questions(data.question)) > 2
+    questions, context_id = ([data.question], None) if explore else resolve_question(data, db, space)
     if suspicious(data.question) or any(suspicious(q) for q in questions):
         return Answer(status="insufficient", indexing=0,
                       sections=[Section(question=q, findings=[]) for q in questions])
     try:
+        if explore:
+            return gather_topic(db, space, data.question)
         with answer_model.reserve():
             deadline = time.monotonic() + 12
             candidates = []
             for question in questions:
-                query = SearchInput(q=question, mode="hybrid", limit=3)
+                query = SearchInput(q=question, mode="hybrid", limit=6 if data.mode == "ask" else 3)
                 rows, pending = ranked_rows(space, query, db, include_similarity=True,
                                             note_id=context_id)
                 candidates.append((question, rows[:query.limit]))
             # Release the grant lock so revocation can proceed during decoding.
             db.commit()
-            sections = [answer_from(rows, question, deadline, follow_up=context_id is not None)
-                        for question, rows in candidates]
+            sections = []
+            for question, rows in candidates:
+                section = answer_from(rows[:3], question, deadline, follow_up=context_id is not None)
+                if data.mode == "ask":
+                    section.passages = gather_passages(rows, question, section.findings)
+                    section.recurring = recurring_terms([f.citation for f in section.findings] + section.passages)
+                sections.append(section)
     except answer_model.Busy:
         raise HTTPException(429, "Cortex is answering another question. Try again shortly.") from None
     except answer_model.Unavailable:
@@ -254,7 +366,7 @@ def ask(data: Question, request: Request, space: Space, db: DB) -> Answer:
         raise HTTPException(504, "Answer timed out. Try a shorter question.") from None
 
     access(space, account(request, db), db)
-    verify_sources(db, space, sections, current_only=context_id is not None)
+    verify_sources(db, space, sections, current_only=context_id is not None or data.mode == "ask")
     lead = next((f for section in sections for f in section.findings), None)
     if not lead:
         return Answer(status="insufficient", indexing=pending, sections=sections)

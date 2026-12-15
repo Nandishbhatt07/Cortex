@@ -21,6 +21,7 @@ import embeddings
 import links
 import worker
 import notes
+import memory
 import operations
 import search
 import sharing
@@ -70,7 +71,7 @@ def create_app(url=None, *, run_worker=False):
             stop.set()
             await asyncio.gather(*(asyncio.to_thread(thread.join, 30) for thread in threads))
 
-    app = FastAPI(title="Cortex", version="0.13.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.14.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
@@ -112,6 +113,7 @@ def create_app(url=None, *, run_worker=False):
 
     app.include_router(auth.router)
     app.include_router(notes.router)
+    app.include_router(memory.router)
     app.include_router(search.router)
     app.include_router(answers.router)
     app.include_router(documents.router)
