@@ -6,6 +6,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from psycopg import Connection
+from psycopg.errors import UniqueViolation
 
 from database import connect
 from models import Credentials
@@ -79,6 +80,26 @@ def register(data: Credentials, db: DB, request: Request, response: Response):
     user_id, _ = new_account(db, data.username, hasher.hash(data.password.get_secret_value()), "Personal")
     start_session(db, request, response, user_id)
     return {"username": data.username}
+
+
+@router.post("/keep")
+def keep_library(data: Credentials, user: User, db: DB, request: Request, response: Response):
+    """Upgrade the signed-in sample account in place without copying items or versions."""
+    if not user["demo"]:
+        raise HTTPException(409, "This library already belongs to a local account.")
+    password_hash = hasher.hash(data.password.get_secret_value())
+    try:
+        row = db.execute("""UPDATE accounts SET username=%s, password_hash=%s
+                            WHERE id=%s AND password_hash IS NULL
+                            RETURNING id, username""",
+                         (data.username, password_hash, user["id"])).fetchone()
+    except UniqueViolation:
+        raise HTTPException(409, "That username is taken.") from None
+    if not row:
+        raise HTTPException(409, "Sample account changed. Reload and try again.")
+    db.execute("DELETE FROM sessions WHERE account_id=%s", (user["id"],))
+    start_session(db, request, response, user["id"])
+    return {**row, "demo": False}
 
 
 @router.post("/login")

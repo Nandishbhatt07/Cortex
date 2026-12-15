@@ -159,6 +159,32 @@ class LibraryTests(unittest.TestCase):
         for asset in assets:
             self.assertEqual(self.a.get(asset).status_code, 200, asset)
 
+    def test_keep_library_preserves_items_and_rotates_the_demo_session(self):
+        guest = self.client()
+        guest.post(AUTH + "demo").raise_for_status()
+        old_token = guest.cookies.get("cortex_session")
+        old_account = guest.get(AUTH + "me").json()
+        space = guest.get(SPACES).json()[0]["id"]
+        base = f"{SPACES}/{space}"
+        path = guest.post(base + "/notes", json=NOTE).headers["location"]
+        before = guest.get(base + "/links").json()
+        self.assertEqual(guest.post(AUTH + "keep", json=self.creds).status_code, 409)
+        self.assertTrue(guest.get(AUTH + "me").json()["demo"])
+        creds = {"username": "kept_" + secrets.token_hex(5), "password": secrets.token_hex(12)}
+        kept = guest.post(AUTH + "keep", json=creds)
+        self.assertEqual(kept.json(), {"id": old_account["id"], "username": creds["username"],
+                                       "demo": False})
+        self.assertNotEqual(guest.cookies.get("cortex_session"), old_token)
+        old = self.client()
+        old.cookies.set("cortex_session", old_token, path="/api")
+        self.assertEqual(old.get(path).status_code, 401)
+        self.assertEqual(guest.post(AUTH + "keep", json=self.creds).status_code, 409)
+        guest.post(AUTH + "logout").raise_for_status()
+        guest.post(AUTH + "login", json=creds).raise_for_status()
+        self.assertEqual(guest.get(path).json()["body"], NOTE["body"])
+        self.assertEqual(guest.get(base + "/links").json(), before)
+        self.assertEqual(self.a.get(path).status_code, 404)
+
     def test_demo_is_separate(self):
         guest = self.client()
         self.assertEqual(guest.post(AUTH + "demo").status_code, 201)
