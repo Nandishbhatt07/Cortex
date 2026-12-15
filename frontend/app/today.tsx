@@ -13,15 +13,8 @@ import {
 } from "lucide-react";
 import { api, collection, Item, message, Workspace } from "./library";
 
-export function calendarDay(date: Date, offset = 0) {
-  const d = new Date(date);
-  d.setDate(d.getDate() + offset);
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, "0"),
-    String(d.getDate()).padStart(2, "0"),
-  ].join("-");
-}
+import { JournalDays, calendarDay, readDraft, writeDraft } from "./journal";
+export { calendarDay } from "./journal";
 
 type Memory = { note_id: number; title: string; quote: string };
 
@@ -71,23 +64,53 @@ export function QuickNote({
   initial = "",
   dirty,
   suggest = false,
+  storageKey,
+  items = [],
 }: {
   space: Workspace;
   sources?: number[];
   saved: (item: Item) => void;
   initial?: string;
   suggest?: boolean;
+  storageKey?: string;
+  items?: Item[];
   dirty?: (value: boolean) => void;
 }) {
-  const [text, setText] = useState(initial);
-  const [date, setDate] = useState("");
+  const [restored] = useState(() => readDraft(storageKey));
+  const [text, setText] = useState(restored?.text ?? initial);
+  const [date, setDate] = useState(restored?.date ?? "");
+  const [stored, setStored] = useState(true);
+  const [recovered, setRecovered] = useState(!!restored);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const receipt = useRef<string>("");
+  const receipt = useRef<string>(restored?.request ?? "");
   const connected = sources.length > 0;
   const shared = space.role === "editor";
   const input = useRef<HTMLTextAreaElement>(null);
-  const [selected, setSelected] = useState<Memory[]>([]);
+  const [selected, setSelected] = useState<Memory[]>(() =>
+    (restored?.ids ?? []).flatMap((id) => {
+      const item = items.find((it) => it.id === id);
+      return [
+        {
+          note_id: id,
+          title: item?.title ?? "Unavailable source",
+          quote: item ? item.body.slice(0, 180) : "Unlink this source if the save fails.",
+        },
+      ];
+    }),
+  );
+  useEffect(() => {
+    if (!storageKey) return;
+    const ok = writeDraft(storageKey, {
+      text,
+      date,
+      ids: selected.map((m) => m.note_id),
+      request: receipt.current,
+    });
+    setStored(ok);
+    dirty?.(!!text.trim());
+    if (!text.trim()) setRecovered(false);
+  }, [text, date, selected, storageKey]);
   const { matches, failure } = useRecall(space.id, suggest && !connected ? text : "");
   const options = [
     ...selected,
@@ -126,12 +149,22 @@ export function QuickNote({
     setError("");
     try {
       receipt.current ||= crypto.randomUUID();
+      if (storageKey)
+        setStored(
+          writeDraft(storageKey, {
+            text,
+            date,
+            ids: selected.map((m) => m.note_id),
+            request: receipt.current,
+          }),
+        );
       const item = await api<Item>("/api/workspaces/" + space.id + "/quick", "POST", {
         request_id: receipt.current,
         text,
         review_on: date || null,
         sources: connected ? sources : selected.map((s) => s.note_id),
       });
+      if (storageKey) writeDraft(storageKey);
       setSelected([]);
       receipt.current = "";
       setText("");
@@ -185,7 +218,7 @@ export function QuickNote({
             aria-label="Revisit on"
             value={date}
             disabled={busy}
-            min={calendarDay(new Date())}
+            min={restored && date === restored.date ? undefined : calendarDay(new Date())}
             onChange={(e) => {
               receipt.current = "";
               setDate(e.target.value);
@@ -245,7 +278,15 @@ export function QuickNote({
       )}
       {(shared || text.trim()) && (
         <small className="saveTo">
-          Saving to {space.name}
+          {storageKey &&
+            text.trim() &&
+            (stored
+              ? recovered
+                ? "Draft restored � "
+                : "Draft in this tab � "
+              : "Draft storage unavailable � ")}
+          {busy ? "Saving to " : "Save to "}
+          {space.name}
           {shared ? " · shared workspace" : ""}
           {connected
             ? " · " + sources.length + (sources.length === 1 ? " linked source" : " linked sources")
@@ -269,6 +310,7 @@ export function openTasks(items: Item[]) {
 }
 
 type Props = {
+  storageKey?: string;
   active: boolean;
   items: Item[];
   space: Workspace;
@@ -281,6 +323,7 @@ type Props = {
 };
 
 export function Today({
+  storageKey,
   active,
   items,
   space,
@@ -310,6 +353,16 @@ export function Today({
     };
   }, []);
   const day = calendarDay(now);
+  const [past, setPast] = useState("");
+  const selectedDay = active && past && past < day ? past : day;
+  const browsing = selectedDay !== day;
+  useEffect(() => {
+    if (!active) setPast("");
+  }, [active]);
+  const entries = browsing
+    ? items.filter((item) => calendarDay(new Date(item.updated_at)) === selectedDay)
+    : [];
+  const [memoryIndex, setMemoryIndex] = useState(0);
   const tasks = useMemo(() => openTasks(items), [items]);
   const [showAll, setShowAll] = useState(false);
   async function finishTask(item: Item, offset: number) {
@@ -343,7 +396,7 @@ export function Today({
     (i) => !i.review_on && calendarDay(new Date(i.updated_at)) < day && !recent.includes(i),
   );
   const revisit = older.length
-    ? older[Math.floor(Date.parse(day) / 86400000) % older.length]
+    ? older[(Math.floor(Date.parse(day) / 86400000) + memoryIndex) % older.length]
     : undefined;
 
   async function update(item: Item, value: string | null) {
@@ -423,31 +476,63 @@ export function Today({
   return (
     <section className="journal" hidden={!active}>
       {active && (
-        <>
-          <div className="dayTitle">
-            <h1>Today</h1>
-            <time>
-              {now.toLocaleDateString(undefined, {
-                weekday: "long",
-                day: "numeric",
-                month: "long",
-              })}
-            </time>
-          </div>
-        </>
-      )}
-      {space.role !== "viewer" && (
-        <QuickNote
-          space={space}
-          suggest={active && items.length > 0}
-          dirty={dirty}
-          saved={(item) => {
-            setLast(item.id);
-            saved(item);
-          }}
+        <JournalDays
+          today={day}
+          selected={selectedDay}
+          items={items}
+          choose={(value) => setPast(value === day ? "" : value)}
         />
       )}
-      {active && (
+      {browsing && (
+        <section className="pastEntries">
+          <h2>Last edited on this day</h2>
+          {entries.map((item) => (
+            <article key={item.id}>
+              <button onClick={() => open(item)}>
+                <time>
+                  {new Date(item.updated_at).toLocaleTimeString(undefined, {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}
+                </time>
+                <span>
+                  <strong>{item.title}</strong>
+                  {item.body !== item.title && (
+                    <span>
+                      {item.body.startsWith(item.title + "\n")
+                        ? item.body.slice(item.title.length + 1, 320)
+                        : item.body.slice(0, 280)}
+                    </span>
+                  )}
+                  {!!item.tags.length && (
+                    <small>{item.tags.map((tag) => "#" + tag).join("   ")}</small>
+                  )}
+                </span>
+              </button>
+            </article>
+          ))}
+          {!entries.length && <p>No current items were last edited on this date.</p>}
+          <button className="text" onClick={() => setPast("")}>
+            Back to today
+          </button>
+        </section>
+      )}
+      {space.role !== "viewer" && (
+        <div hidden={browsing}>
+          <QuickNote
+            storageKey={storageKey}
+            items={items}
+            space={space}
+            suggest={active && !browsing && items.length > 0}
+            dirty={dirty}
+            saved={(item) => {
+              setLast(item.id);
+              saved(item);
+            }}
+          />
+        </div>
+      )}
+      {active && !browsing && (
         <>
           {error && <p role="alert">{error}</p>}
           {tasks.length > 0 && (
@@ -491,10 +576,16 @@ export function Today({
           )}
           {revisit && !due.length && (
             <section className="memory">
-              <h2>
-                <Undo2 />
-                From your library
-              </h2>
+              <div className="memoryTitle">
+                <h2>
+                  <Undo2 /> From your library
+                </h2>
+                {older.length > 1 && (
+                  <button className="text" onClick={() => setMemoryIndex((i) => i + 1)}>
+                    Another memory
+                  </button>
+                )}
+              </div>
               <button onClick={() => open(revisit)} aria-label={"Open " + revisit.title}>
                 <strong>{revisit.title}</strong>
                 {revisit.body !== revisit.title && <span>{revisit.body.slice(0, 230)}</span>}

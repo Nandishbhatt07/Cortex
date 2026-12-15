@@ -38,6 +38,7 @@ import {
   workspaceLabel,
 } from "./library";
 import { useSearch, SearchTools, Pagination, Mode, Hit } from "./search";
+import { draftKey, clearDrafts } from "./journal";
 import { Today } from "./today";
 import { Ask } from "./ask";
 import { ImportDialog } from "./documents";
@@ -53,15 +54,27 @@ const views = [
   ["Bookmarks", Bookmark],
   ["Connections", Network],
 ] as const;
-type Props = { user: Account; initialSpaces: Workspace[]; onExit: () => void };
+type Props = {
+  connection?: React.ReactNode;
+  user: Account;
+  initialSpaces: Workspace[];
+  onExit: () => void;
+};
 
-export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
+export function Dashboard({ user: initialUser, initialSpaces, onExit, connection }: Props) {
   const [user, setUser] = useState(initialUser);
   const [keeping, setKeeping] = useState(false);
   const [spaces, setSpaces] = useState(initialSpaces);
   const draft = useRef(false);
   function canLeave() {
-    return !draft.current || confirm("Discard your unsaved quick note?");
+    return (
+      !draft.current ||
+      confirm(
+        space.role === "owner"
+          ? "Switch workspaces? Drafts are kept in this tab when browser storage is available."
+          : "Discard your unsaved quick note?",
+      )
+    );
   }
   const [space, setSpace] = useState(initialSpaces[0]);
   const [sharing, setSharing] = useState(false);
@@ -108,11 +121,12 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
   }, [space.id, space.role, onExit]);
 
   async function signOut() {
-    if (!canLeave()) return;
+    if (draft.current && !confirm("Sign out and clear unsaved drafts in this tab?")) return;
     if (user.demo && !confirm("Sign out and end access to this sample library?")) return;
     setPending(true);
     try {
       await api("/api/auth/logout", "POST");
+      clearDrafts(user.id);
       onExit();
     } catch (e) {
       setPending(false);
@@ -218,6 +232,8 @@ export function Dashboard({ user: initialUser, initialSpaces, onExit }: Props) {
       <main>
         {error && <p role="alert">{error}</p>}
         <LibraryView
+          connection={connection}
+          storageKey={space.role === "owner" ? draftKey(user.id, space.id) : undefined}
           draft={draft}
           sidebar={sidebar}
           key={space.id + "-" + space.role}
@@ -339,6 +355,8 @@ function CreateWorkspace({ close, done }: { close: () => void; done: (w: Workspa
 }
 
 function LibraryView({
+  storageKey,
+  connection,
   draft,
   space,
   sidebar,
@@ -347,6 +365,8 @@ function LibraryView({
 }: {
   space: Workspace;
   draft: { current: boolean };
+  storageKey?: string;
+  connection?: React.ReactNode;
   sidebar: HTMLDivElement | null;
   showMenu: () => void;
   hideMenu: () => void;
@@ -592,6 +612,7 @@ function LibraryView({
           </>
         )}
       </header>
+      {connection}
       {asking && (
         <Ask
           space={space}
@@ -626,6 +647,7 @@ function LibraryView({
       ) : (
         <section className="content">
           <Today
+            storageKey={storageKey}
             active={today}
             items={items}
             space={space}

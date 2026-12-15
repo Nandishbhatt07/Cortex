@@ -5,6 +5,7 @@ import { ArrowRight, RotateCw } from "lucide-react";
 import { Account, Workspace, RequestError, api, message } from "./library";
 import { Brand, Loading, AccountFields } from "./shared";
 import { CaptureReview, Draft, readCapture } from "./capture";
+import { Connection } from "./journal";
 import { Dashboard } from "./dashboard";
 
 type Session = { user: Account; spaces: Workspace[] };
@@ -71,7 +72,12 @@ export default function Home() {
       />
     );
   return (
-    <Dashboard user={session.user} initialSpaces={session.spaces} onExit={() => setSession(null)} />
+    <Dashboard
+      connection={<Connection />}
+      user={session.user}
+      initialSpaces={session.spaces}
+      onExit={() => setSession(null)}
+    />
   );
 }
 

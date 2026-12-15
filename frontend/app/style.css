@@ -2401,3 +2401,60 @@ nav[aria-label="Library views"] {
     font-size: 14px;
   }
 }
+/* A week in the journal */
+.dateControls, .dateJump, .weekLine, .memoryTitle, .connection {
+  display:flex;
+  align-items:center;
+}
+.dayTitle {margin-bottom:14px;align-items:center}
+.dateControls {gap:14px}
+.dateJump {position:relative;gap:7px;margin:0;color:var(--muted)}
+.dateJump time {font-size:13px;font-weight:480}
+.dateJump input {margin:0;position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.dateJump input::-webkit-calendar-picker-indicator {position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.dateJump:focus-within {outline:2px solid var(--accent);outline-offset:3px}
+.backToday {color:var(--accent);font-size:13px}
+.weekLine {gap:4px;margin-bottom:18px}
+.weekLine button {
+  position:relative;flex:1;display:flex;flex-direction:column;gap:2px;
+  padding:7px 0 11px;border-radius:7px;color:var(--muted);font-size:12px;
+}
+.weekLine button b {font-size:16px;font-weight:540;line-height:1.3;color:var(--ink)}
+.weekLine button:first-child, .weekLine button:last-child {flex:0 0 27px;height:42px;padding:0}
+.weekLine button:hover:not(:disabled) {background:var(--soft)}
+.weekLine button[aria-pressed=true],.weekLine button[aria-pressed=true]:hover {background:#f6ebe3;color:#9b4427}
+.weekLine button[aria-pressed=true] b {color:#893619;font-weight:650}
+.weekLine button:disabled {opacity:.38;cursor:default}
+.weekLine .hasWriting:after {
+  content:"";position:absolute;bottom:5px;width:4px;height:4px;border-radius:50%;background:#b45a38;
+}
+.memoryTitle {justify-content:space-between;gap:8px;}
+.memoryTitle .text {color:var(--muted);font-size:12px;}
+.memoryTitle .text:hover {color:var(--accent)}
+.pastEntries {border-top:1px solid var(--line);padding-top:22px}
+.pastEntries h2 {margin-bottom:10px}
+.pastEntries p {padding:20px 0}
+.pastEntries article {border-bottom:1px solid var(--line)}
+.pastEntries article button {width:100%;display:grid;grid-template-columns:86px 1fr;text-align:left;align-items:baseline;gap:10px;padding:18px 0;}
+.pastEntries article strong {font:normal 21px/1.35 Georgia,serif;overflow-wrap:anywhere}
+.pastEntries article button:hover strong {color:var(--accent)}
+.pastEntries article span span {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);margin-top:5px;overflow-wrap:anywhere}
+.pastEntries small {display:block;margin-top:8px;color:#8b4b30;overflow-wrap:anywhere}
+.pastEntries .text {margin-top:20px}
+.connection {flex-wrap:wrap;gap:6px 14px;font-size:12px;padding:10px var(--inset);background:#fff5df;color:#77431f}
+.connection span:first-child {display:inline-flex;gap:7px;align-items:center;font-weight:520}
+.connection span:first-child:before {content:"";border-radius:50%;width:6px;height:6px;background:currentColor}
+.connection button {margin-left:auto;font-weight:560}
+.connection button svg {width:14px;height:14px}
+.connection.connected,.connection.checking {justify-content:flex-end;background:transparent;color:var(--muted);padding:7px var(--inset) 0;font-size:11px;}
+.connection.connected span:first-child:before {background:#50846c}
+@media(max-width:555px){
+.weekLine{gap:1px}
+.weekLine button {font-size:11px}
+.weekLine button:first-child,.weekLine button:last-child {flex-basis:19px}
+.weekLine button b {font-size:15px}
+.dateControls {gap:9px}
+.dateJump time {font-size:12px}
+.pastEntries article button {grid-template-columns: 67px 1fr}
+.dateJump .lucide {display:none}
+}
