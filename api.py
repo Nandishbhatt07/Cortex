@@ -23,6 +23,7 @@ import worker
 import notes
 import memory
 import operations
+import reflection
 import search
 import sharing
 from database import database_url, migrate
@@ -116,6 +117,7 @@ def create_app(url=None, *, run_worker=False):
     app.include_router(memory.router)
     app.include_router(search.router)
     app.include_router(answers.router)
+    app.include_router(reflection.router)
     app.include_router(documents.router)
     app.include_router(links.router)
     app.include_router(sharing.router)

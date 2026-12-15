@@ -125,7 +125,7 @@ def ranked_statement(space, data, vector, native, *, include_similarity=False, n
     query = f"""
         WITH terms AS (SELECT websearch_to_tsquery('english', %s) AS q, %s::real[] AS v),
         eligible AS NOT MATERIALIZED (
-            SELECT * FROM library_items WHERE workspace_id=%s AND {KIND[data.kind]} {tag} {scope}
+            SELECT * FROM library_items WHERE workspace_id=ANY(%s) AND {KIND[data.kind]} {tag} {scope}
         ), distances AS MATERIALIZED (
             SELECT n.id, p.position, {similarity} AS similarity
             FROM eligible n JOIN passages p ON p.note_id=n.id CROSS JOIN terms
@@ -158,7 +158,7 @@ def ranked_statement(space, data, vector, native, *, include_similarity=False, n
         FROM page LEFT JOIN passages p ON p.note_id=page.id AND p.position=page.position
         CROSS JOIN terms ORDER BY {order}
     """
-    params = [data.q, vector, space]
+    params = [data.q, vector, [space] if isinstance(space, int) else space]
     if data.tag:
         params.append(data.tag)
     if note_id is not None:
@@ -182,8 +182,8 @@ def ranked_rows(space, data, db, *, include_similarity=False, note_id=None):
     except embeddings.ModelUnavailable as exc:
         raise HTTPException(503, "Local model unavailable. Use Keyword or run python model_files.py.") from exc
     pending = db.execute("""SELECT count(*) AS n FROM embedding_queue e
-                            JOIN notes n ON e.note_id=n.id WHERE n.workspace_id=%s""",
-                         (space,)).fetchone()["n"]
+                            JOIN notes n ON e.note_id=n.id WHERE n.workspace_id=ANY(%s)""",
+                         ([space] if isinstance(space, int) else space,)).fetchone()["n"]
     sql, params = ranked_statement(space, data, vector, has_pgvector(db),
                                    include_similarity=include_similarity, note_id=note_id)
     return db.execute(sql, params).fetchall(), pending
