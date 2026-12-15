@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { Ask } from "../app/ask";
 
 const space = { id: 11, name: "Library", role: "viewer" as const, owner: "alice" };
-const modal = <Ask space={space} demo={false} close={() => {}} />;
+const modal = <Ask space={space} close={() => {}} />;
 const question = "When is our workshop?";
 const cite = {
   title: "Events",
@@ -66,6 +66,8 @@ test("viewer opens the cited revision, sees the exact passage and can return", a
   fireEvent.click(screen.getByText("Back to answer"));
   assert.equal(document.querySelector("mark")?.textContent, "Tuesday");
   fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Who?" } });
+  assert.ok(screen.getByRole("button", { name: /Events/ }));
+  fireEvent.click(screen.getByText("New topic"));
   assert.equal(screen.queryByText("Events"), null);
 });
 
@@ -213,4 +215,71 @@ test("three questions keep the draft and never send a request", async () => {
   await screen.findByText(/up to two questions/);
   assert.ok(screen.getByDisplayValue(draft));
   assert.equal(calls, 0);
+});
+test("only the selected source ID accompanies a follow-up, and a new topic clears it", async () => {
+  const posts: unknown[] = [];
+  global.fetch = async (_, init) => {
+    posts.push(JSON.parse(String(init?.body)));
+    return Response.json(response);
+  };
+  render(modal);
+  ask();
+  const field = screen.getByLabelText("Question") as HTMLTextAreaElement;
+  const select = (await screen.findByLabelText("Follow-up source")) as HTMLSelectElement;
+  assert.equal(select.value, "5");
+  assert.equal(field.value, "");
+  fireEvent.change(field, { target: { value: "Where is it?" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await screen.findByDisplayValue("");
+  fireEvent.click(screen.getByText("New topic"));
+  assert.equal(screen.queryByLabelText("Follow-up source"), null);
+  ask();
+  await screen.findByLabelText("Follow-up source");
+  assert.deepEqual(posts, [
+    { question },
+    { question: "Where is it?", context_id: 5 },
+    { question },
+  ]);
+});
+
+test("ambiguous answers require a source selection and a denied follow-up clears it", async () => {
+  let body;
+  global.fetch = async (_, init) => {
+    body = JSON.parse(String(init?.body));
+    if (body.context_id) return Response.json({ detail: "Access lost" }, { status: 404 });
+    return Response.json({
+      ...response,
+      sections: [{ question, findings: [tuesday, { answer: "Friday", citation: schedule }] }],
+    });
+  };
+  render(modal);
+  ask();
+  const select = (await screen.findByLabelText("Follow-up source")) as HTMLSelectElement;
+  assert.equal(select.value, "");
+  fireEvent.change(select, { target: { value: "8" } });
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Where?" } });
+  fireEvent.click(screen.getByLabelText("Ask question"));
+  await screen.findByText("Access lost");
+  assert.deepEqual(body, { question: "Where?", context_id: 8 });
+  assert.equal(screen.queryByLabelText("Follow-up source"), null);
+  assert.equal(screen.queryByText("Tuesday"), null);
+});
+
+test("a suspended tab cannot submit an expired context", async () => {
+  const posts: unknown[] = [];
+  global.fetch = async (_, init) => {
+    posts.push(JSON.parse(String(init?.body)));
+    return Response.json(response);
+  };
+  render(modal);
+  ask();
+  await screen.findByLabelText("Follow-up source");
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 301000;
+    ask();
+    assert.deepEqual(posts, [{ question }, { question }]);
+  } finally {
+    Date.now = now;
+  }
 });

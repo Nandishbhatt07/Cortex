@@ -12,7 +12,7 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator
 import answer_model
 from auth import DB, account
 from models import Identifier, Input
-from permissions import Space, access
+from permissions import Space, access, required
 from search import SearchInput, ranked_rows
 
 router = APIRouter(prefix="/api/workspaces")
@@ -20,6 +20,7 @@ router = APIRouter(prefix="/api/workspaces")
 
 class Question(Input):
     question: str = Field(min_length=1, max_length=256)
+    context_id: Identifier | None = None
 
     @field_validator("question")
     @classmethod
@@ -34,6 +35,37 @@ class Question(Input):
 
 def split_questions(value):
     return re.split(r"(?<=\?)\s+", value)
+
+
+# Only resolve short references. A new self-contained question searches the
+# whole workspace, even if the caller still has a prior citation selected.
+REFERENCE = re.compile(r"\b(?:it|its|they|them|their)\b|\b(?:this|that)(?=[?.,!]|$)", re.I)
+FRAGMENT = re.compile(r"(?:and )?(?:when|where|why|how|who|what (?:time|day|date|room))\??", re.I)
+
+
+def resolve_question(data, db, space):
+    questions = split_questions(data.question)
+    if data.context_id is None or len(questions) != 1:
+        return questions, None
+    text = questions[0]
+    fragment = FRAGMENT.fullmatch(text)
+    if not fragment and not REFERENCE.search(text):
+        return questions, None
+    # Never accept prior answer text or a source title from the client.
+    row = required(db.execute("""SELECT title FROM notes
+                                 WHERE workspace_id=%s AND id=%s FOR SHARE""",
+                              (space, data.context_id)).fetchone())
+    title = " ".join(row["title"].split())
+    if fragment:
+        resolved = f"{text.rstrip('?')} is {title}?"
+    else:
+        def subject(match):
+            return title + "'s" if match[0].lower() in {"its", "their"} else title
+
+        resolved = REFERENCE.sub(subject, text, count=1)
+    if len(resolved) > 256:
+        raise HTTPException(422, "Please ask a shorter question or start a new topic.")
+    return [resolved], data.context_id
 
 
 class Citation(BaseModel):
@@ -134,7 +166,27 @@ def extract(question, title, passage, deadline):
     return match.group() if match else None
 
 
-def answer_from(rows, question, deadline):
+def focused_paragraph(question, title, passage):
+    """Retry at most one paragraph when details are buried in a longer passage."""
+    parts = [p.strip() for p in re.split(r"\n\s*\n", passage) if p.strip()]
+    if len(parts) < 2:
+        return None
+
+    def words(text):
+        return set(re.findall(r"\b\w{3,}\b", text.casefold()))
+
+    terms = words(question) - words(title) - {
+        "the", "and", "when", "what", "where", "why", "who", "which", "how",
+        "for", "are", "was", "has", "should", "would", "can", "does", "did",
+    }
+    scores = [len(words(part) & terms) for part in parts]
+    best = max(scores)
+    if best < 2 or scores.count(best) != 1:
+        return None
+    return parts[scores.index(best)]
+
+
+def answer_from(rows, question, deadline, *, follow_up=False):
     findings = []
     for row in rows:
         quote = row["excerpt"]
@@ -145,6 +197,11 @@ def answer_from(rows, question, deadline):
                 or suspicious(row["title"]) or suspicious(row["body"])):
             continue
         span = extract(question, row["title"], quote, deadline)
+        if not span and follow_up:
+            detail = focused_paragraph(question, row["title"], quote)
+            if detail:
+                quote = detail
+                span = extract(question, row["title"], quote, deadline)
         if span:
             source = Citation(note_id=row["id"], title=row["title"], at=row["updated_at"],
                               fingerprint=fingerprint(row), quote=quote)
@@ -152,7 +209,7 @@ def answer_from(rows, question, deadline):
     return Section(question=question, findings=findings)
 
 
-def verify_sources(db, space, sections):
+def verify_sources(db, space, sections, *, current_only=False):
     # Hold all cited items through commit. A concurrent deletion must not
     # invalidate an earlier citation while we're checking a later one.
     sources = {(f.citation.note_id, f.citation.at, f.citation.fingerprint)
@@ -165,13 +222,15 @@ def verify_sources(db, space, sections):
     if len(locked) != len(ids):
         raise HTTPException(404, "A source is no longer available. Ask again.")
     for note_id, at, digest in sources:
-        snapshot(db, space, note_id, at, digest)
+        source = snapshot(db, space, note_id, at, digest)
+        if current_only and source.archived:
+            raise HTTPException(409, "The source changed while answering. Ask again.")
 
 
 @router.post("/{workspace_id}/ask")
 def ask(data: Question, request: Request, space: Space, db: DB) -> Answer:
-    questions = split_questions(data.question)
-    if suspicious(data.question):
+    questions, context_id = resolve_question(data, db, space)
+    if suspicious(data.question) or any(suspicious(q) for q in questions):
         return Answer(status="insufficient", indexing=0,
                       sections=[Section(question=q, findings=[]) for q in questions])
     try:
@@ -180,11 +239,13 @@ def ask(data: Question, request: Request, space: Space, db: DB) -> Answer:
             candidates = []
             for question in questions:
                 query = SearchInput(q=question, mode="hybrid", limit=3)
-                rows, pending = ranked_rows(space, query, db, include_similarity=True)
+                rows, pending = ranked_rows(space, query, db, include_similarity=True,
+                                            note_id=context_id)
                 candidates.append((question, rows[:query.limit]))
             # Release the grant lock so revocation can proceed during decoding.
             db.commit()
-            sections = [answer_from(rows, question, deadline) for question, rows in candidates]
+            sections = [answer_from(rows, question, deadline, follow_up=context_id is not None)
+                        for question, rows in candidates]
     except answer_model.Busy:
         raise HTTPException(429, "Cortex is answering another question. Try again shortly.") from None
     except answer_model.Unavailable:
@@ -193,7 +254,7 @@ def ask(data: Question, request: Request, space: Space, db: DB) -> Answer:
         raise HTTPException(504, "Answer timed out. Try a shorter question.") from None
 
     access(space, account(request, db), db)
-    verify_sources(db, space, sections)
+    verify_sources(db, space, sections, current_only=context_id is not None)
     lead = next((f for section in sections for f in section.findings), None)
     if not lead:
         return Answer(status="insufficient", indexing=pending, sections=sections)

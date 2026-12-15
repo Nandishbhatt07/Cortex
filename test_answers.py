@@ -61,6 +61,100 @@ class AnswerTests(RetrievalCase):
             "sections": [{"question": "What is the cost of the Atlas workshop?", "findings": []}],
         })
 
+    def follow(self, source_id, question="What room is it in?", client=None, base=None):
+        return (client or self.client).post((base or self.base) + "/ask", json={
+            "question": question, "context_id": source_id,
+        })
+
+    @unittest.skipUnless(READY, "Install both local models")
+    def test_follow_up_reads_new_revision_and_changes_topics(self):
+        note = {**EVENT, "title": "Atlas workshop"}
+        path = self.add(note)
+        self.add({"title": "Orion seminar", "body": "The Orion seminar is on Monday in room 201."})
+        self.index()
+        first = self.ask().json()
+        self.assertEqual(first["answer"], "Tuesday", first)
+        cite = first["citation"]
+        source = cite["note_id"]
+        result = self.follow(source).json()
+        self.assertIn("307", result["answer"] or "", result)
+        self.assertEqual(result["sections"][0]["question"], "What room is Atlas workshop in?")
+        self.client.put(path, json={**note, "body": note["body"].replace("307", "508")}).raise_for_status()
+        self.assertEqual(self.follow(source).json()["status"], "insufficient")
+        self.index()
+        revised = self.follow(source).json()
+        self.assertIn("508", revised["answer"] or "", revised)
+        self.assertNotEqual(revised["citation"]["fingerprint"], cite["fingerprint"])
+        self.assertIn("508", self.open(revised["citation"]).json()["body"])
+        other = self.follow(source, "When is the Orion seminar?").json()
+        self.assertEqual(other["answer"], "Monday", other)
+        self.assertNotEqual(other["citation"]["note_id"], source)
+        self.client.delete(path).raise_for_status()
+        self.assertEqual(self.follow(source).status_code, 404)
+
+    @unittest.skipUnless(READY, "Install both local models")
+    def test_follow_up_finds_detail_in_a_later_paragraph(self):
+        detail = "Next: draw a small graph and label each node by distance."
+        path = self.add({"title": "Graph traversal", "tags": ["algorithms", "graphs"],
+                         "body": "Trace a path through a maze. Compare the cells visited by "
+                                 "breadth-first and depth-first search.\n\n" + detail})
+        self.index()
+        result = self.follow(int(path.split("/")[-1]), "What should I draw next for it?").json()
+        self.assertIn("graph", result["answer"] or "", result)
+        self.assertEqual(result["citation"]["quote"], detail)
+        self.assertIn(detail, self.open(result["citation"]).json()["body"])
+
+    def test_follow_up_limits_and_untrusted_context(self):
+        path = self.add(EVENT)
+        source = int(path.split("/")[-1])
+        self.fixed_index()
+        with patch("answer_model.generate", return_value="no"):
+            for question, resolved in [("Where?", "Where is Atlas event?"),
+                                       ("What is its cost?", "What is Atlas event's cost?"),
+                                       ("When is this week's meeting?", "When is this week's meeting?")]:
+                result = self.follow(source, question).json()
+                self.assertEqual(result["sections"][0]["question"], resolved)
+        self.assertEqual(self.follow(0).status_code, 422)
+        self.assertEqual(self.follow(source, "a" * 251 + " it?").status_code, 422)
+        self.assertEqual(self.client.post(self.base + "/ask", json={
+            "question": "Where?", "context_id": source, "previous_answer": "Tuesday",
+        }).status_code, 422)
+
+    def test_follow_up_checks_workspace_and_fails_closed_during_changes(self):
+        path = self.add(EVENT)
+        source = int(path.split("/")[-1])
+        viewer = self.enterContext(TestClient(self.app, base_url="http://localhost"))
+        own = self.register(viewer, "reader")
+        self.assertEqual(self.follow(source, client=viewer, base=own).status_code, 404)
+        invite = self.client.post(self.base + "/members", json={
+            "username": "reader", "role": "viewer",
+        }).json()["id"]
+        viewer.post(f"/api/invitations/{invite}/accept").raise_for_status()
+        self.fixed_index()
+
+        def revoke(prompt, deadline):
+            if prompt.startswith("Context:"):
+                self.client.delete(self.base + f"/members/{invite}").raise_for_status()
+                return "yes"
+            return "307"
+
+        with patch("answer_model.generate", side_effect=revoke):
+            denied = self.follow(source, client=viewer)
+        self.assertEqual(denied.status_code, 404)
+        self.assertNotIn("307", denied.text)
+        self.assertEqual(self.follow(source, client=viewer).status_code, 404)
+
+        def edit(prompt, deadline):
+            if prompt.startswith("Context:"):
+                self.client.put(path, json={**EVENT, "body": "Changed to 508."}).raise_for_status()
+                return "yes"
+            return "307"
+
+        with patch("answer_model.generate", side_effect=edit):
+            stale = self.follow(source)
+        self.assertEqual(stale.status_code, 409)
+        self.assertNotIn("307", stale.text)
+
     def test_revision_and_tamper_checks(self):
         item = self.add(EVENT)
         self.fixed_index()

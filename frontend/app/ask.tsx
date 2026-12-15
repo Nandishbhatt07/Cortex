@@ -6,7 +6,6 @@ import {
   FileText,
   LoaderCircle,
   LockKeyhole,
-  Sparkles,
 } from "lucide-react";
 import { api, collection, message, RequestError, Workspace } from "./library";
 import { Modal } from "./shared";
@@ -23,12 +22,15 @@ type Evidence = {
   archived: boolean;
 };
 
-const samples = [
-  "How many questions should I collect for the retrieval experiment?",
-  "Which search methods should I compare in a maze?",
-  "How do I start building a knowledge map?",
-];
-const pair = samples[2] + " " + samples[0];
+const contextLifetime = 5 * 60 * 1000;
+
+function sourcesOf(result?: Result) {
+  const sources = new Map<number, string>();
+  for (const section of result?.sections ?? []) {
+    for (const { citation } of section.findings) sources.set(citation.note_id, citation.title);
+  }
+  return sources;
+}
 
 function Highlight({
   text,
@@ -69,7 +71,6 @@ function AnswerSections({
   return (
     <div className="askAnswer" aria-live="polite">
       <h3>
-        <Sparkles />
         {paired ? "Two questions" : "Answer"} · {ids.length}{" "}
         {ids.length === 1 ? "source" : "sources"}
       </h3>
@@ -82,7 +83,7 @@ function AnswerSections({
         }
         return (
           <section key={index} className="askSection">
-            {paired && <h4>{question}</h4>}
+            <h4>{question}</h4>
             {!findings.length && <p>I couldn’t find enough evidence for this question.</p>}
             {groups.size > 1 && (
               <p className="compareNotice">
@@ -116,15 +117,9 @@ function AnswerSections({
   );
 }
 
-export function Ask({
-  space,
-  demo,
-  close,
-}: {
-  space: Workspace;
-  demo: boolean;
-  close: () => void;
-}) {
+export function Ask({ space, close }: { space: Workspace; close: () => void }) {
+  const [contextId, setContextId] = useState<number>();
+  const [expires, setExpires] = useState(0);
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState<Result>();
   const [source, setSource] = useState<Evidence & { quote: string }>();
@@ -134,9 +129,30 @@ export function Ask({
 
   useEffect(() => () => request.current?.abort(), []);
 
+  const sources = sourcesOf(result);
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!expires) return;
+    const timer = setTimeout(
+      () => {
+        setContextId(undefined);
+        setExpires(0);
+      },
+      Math.max(0, expires - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [expires]);
+
+  function clearContext() {
+    setExpires(0);
+    setContextId(undefined);
+    setResult(undefined);
+    setError("");
+  }
+
   async function run(prompt: string, cite?: Citation) {
     const value = prompt.trim();
-    if (!value || busy) return;
+    if ((!value && !cite) || busy) return;
     if (!cite && value.split(/(?<=\?)\s+/).length > 2) {
       setError("Ask up to two questions at a time.");
       return;
@@ -158,18 +174,24 @@ export function Ask({
         if (!signal.aborted) setSource({ ...row, quote: cite.quote });
       } else {
         setQuestion(value);
-        setResult(undefined);
         const row = await api<Result>(
           "/api/workspaces/" + space.id + "/ask",
           "POST",
-          { question: value },
+          { question: value, context_id: expires > Date.now() ? contextId : undefined },
           signal,
         );
-        if (!signal.aborted) setResult(row);
+        if (!signal.aborted) {
+          setResult(row);
+          const ids = Array.from(sourcesOf(row).keys());
+          setContextId(ids.length === 1 ? ids[0] : undefined);
+          setExpires(ids.length ? Date.now() + contextLifetime : 0);
+          if (row.status === "answered") setQuestion("");
+          else if (contextId && row.sections?.length === 1) setQuestion(row.sections[0].question);
+        }
       }
     } catch (err) {
       if (signal.aborted) return;
-      if (err instanceof RequestError && [401, 403, 404].includes(err.status)) setResult(undefined);
+      if (err instanceof RequestError && [401, 403, 404, 409].includes(err.status)) clearContext();
       setError(message(err));
     } finally {
       if (!signal.aborted) setBusy("");
@@ -203,8 +225,38 @@ export function Ask({
     <Modal title="Ask Cortex" close={close}>
       <section className="askPanel">
         <div className="askScope">
-          <LockKeyhole /> {space.name} · Local answers
+          <LockKeyhole /> {space.name}
+          {result && (
+            <button
+              className="text"
+              disabled={!!busy}
+              onClick={() => {
+                clearContext();
+                setQuestion("");
+                input.current?.focus();
+              }}
+            >
+              New topic
+            </button>
+          )}
         </div>
+        {expires > 0 && sources.size > 0 && (
+          <label className="followSource">
+            Follow-up source
+            <select
+              disabled={!!busy}
+              value={contextId ?? ""}
+              onChange={(event) => setContextId(Number(event.target.value) || undefined)}
+            >
+              <option value="">Whole workspace</option>
+              {Array.from(sources, ([id, title]) => (
+                <option key={id} value={id}>
+                  {title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <form
           className="askForm"
           onSubmit={(e) => {
@@ -213,6 +265,7 @@ export function Ask({
           }}
         >
           <textarea
+            ref={input}
             rows={1}
             enterKeyHint="send"
             aria-label="Question"
@@ -223,12 +276,12 @@ export function Ask({
               }
             }}
             maxLength={256}
-            placeholder="Ask a question about this workspace"
+            placeholder={contextId ? "Ask a follow-up" : "Ask about your workspace"}
             value={question}
-            disabled={!!busy}
+            readOnly={!!busy}
             onChange={(e) => {
               setQuestion(e.target.value);
-              setResult(undefined);
+              if (result?.status === "insufficient") clearContext();
               setError("");
             }}
           />
@@ -247,30 +300,18 @@ export function Ask({
           </div>
         )}
         {error && <p role="alert">{error}</p>}
-        {!busy &&
-          !error &&
-          !result &&
-          (demo ? (
-            <div className="askSamples">
-              <h3>Try two questions together</h3>
-              <button className="askPair" onClick={() => void run(pair)}>
-                {pair}
-                <ChevronRight />
-              </button>
-              <h3>Ask one question</h3>
-              {samples.map((q) => (
-                <button key={q} onClick={() => void run(q)}>
-                  {q}
-                  <ChevronRight />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p>
-              Ask one or two questions about your notes, bookmarks or documents. Separate them with
-              a question mark and a space. Each answer links to its source.
-            </p>
-          ))}
+        {!busy && !error && !result && (
+          <p>Ask one or two factual questions. Answers link to passages in your saved items.</p>
+        )}
+        {result?.status === "answered" && (
+          <p className="followHint">
+            {!expires
+              ? "Follow-up context expired. Ask a full question."
+              : contextId
+                ? "“It” refers to this source for five minutes. Name a new topic to search all items."
+                : "Select a source for a short follow-up, or ask a full question."}
+          </p>
+        )}
         {result?.status === "answered" && (
           <AnswerSections
             sections={result.sections}

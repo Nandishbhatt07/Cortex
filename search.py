@@ -114,8 +114,9 @@ def cosine_sql(native):
     )
 
 
-def ranked_statement(space, data, vector, native, *, include_similarity=False):
+def ranked_statement(space, data, vector, native, *, include_similarity=False, note_id=None):
     similarity = cosine_sql(native)
+    scope = "AND id=%s" if note_id is not None else ""
     tag = "AND %s = ANY(tags)" if data.tag else ""
     order = ORDER[data.sort]
     hybrid = data.mode == "hybrid"
@@ -124,7 +125,7 @@ def ranked_statement(space, data, vector, native, *, include_similarity=False):
     query = f"""
         WITH terms AS (SELECT websearch_to_tsquery('english', %s) AS q, %s::real[] AS v),
         eligible AS NOT MATERIALIZED (
-            SELECT * FROM library_items WHERE workspace_id=%s AND {KIND[data.kind]} {tag}
+            SELECT * FROM library_items WHERE workspace_id=%s AND {KIND[data.kind]} {tag} {scope}
         ), distances AS MATERIALIZED (
             SELECT n.id, p.position, {similarity} AS similarity
             FROM eligible n JOIN passages p ON p.note_id=n.id CROSS JOIN terms
@@ -160,6 +161,8 @@ def ranked_statement(space, data, vector, native, *, include_similarity=False):
     params = [data.q, vector, space]
     if data.tag:
         params.append(data.tag)
+    if note_id is not None:
+        params.append(note_id)
     return query, [*params, MIN_COSINE, hybrid, data.limit + 1, data.offset]
 
 
@@ -173,7 +176,7 @@ def search(data: SearchInput, space: Space, db: DB) -> Results:
     return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit, indexing=pending)
 
 
-def ranked_rows(space, data, db, *, include_similarity=False):
+def ranked_rows(space, data, db, *, include_similarity=False, note_id=None):
     try:
         vector = embeddings.encoder().query(data.q)
     except embeddings.ModelUnavailable as exc:
@@ -182,5 +185,5 @@ def ranked_rows(space, data, db, *, include_similarity=False):
                             JOIN notes n ON e.note_id=n.id WHERE n.workspace_id=%s""",
                          (space,)).fetchone()["n"]
     sql, params = ranked_statement(space, data, vector, has_pgvector(db),
-                                   include_similarity=include_similarity)
+                                   include_similarity=include_similarity, note_id=note_id)
     return db.execute(sql, params).fetchall(), pending
