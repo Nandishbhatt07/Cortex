@@ -20,12 +20,24 @@ def check(client, *, evening=False):
             item = client.post(root + "/notes", json={"title": name, "body": text}).raise_for_status()
             items.append((root, item.json()["id"]))
         question = "Which Friday time should I choose for graph practice and why? Use my past results."
+        # Wait for both new notes to enter the index before measuring a recommendation.
+        for path, note_id in items:
+            deadline = time.monotonic() + 45
+            while time.monotonic() < deadline:
+                response = client.post(path + "/search", json={"q": question, "mode": "hybrid"})
+                snapshot = response.raise_for_status().json()
+                if not snapshot["indexing"] and any(h["id"] == note_id for h in snapshot["hits"]):
+                    break
+                time.sleep(0.5)
+            else:
+                raise TimeoutError("The reflection fixture did not finish indexing")
         start = time.monotonic()
         response = client.post(root + "/reflect", json={"scope": "owned", "question": question})
         if response.status_code != 200:
             raise RuntimeError((response.status_code, response.text))
         row = response.json()
         print(question, row["answer"], round(time.monotonic()-start, 2), "seconds")
+        print("Candidates", [m["title"] for m in row["memories"]], "pending", row["indexing"])
         cited = set()
         for memory in row["memories"]:
             if memory["number"] in row["sources"]:

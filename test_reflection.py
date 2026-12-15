@@ -45,6 +45,21 @@ class ReflectionTests(RetrievalCase):
         self.assertEqual([m["title"] for m in self.reflect("owned", viewer).json()["memories"]], ["Secret"])
         self.assertEqual(self.reflect("everyone").status_code, 422)
 
+    def test_attribution_only_for_unique_details_and_supported_answers(self):
+        self.add({"title": "Deadline", "body": "Due 2027-02-09 at 3 PM. Limit 25 kg."})
+        self.add({"title": "Other", "body": "Another delivery has a 25 kg limit."})
+        rows = self.reflect().json()["memories"]
+        ids = {m["title"]:m["number"] for m in rows}
+        original = ids["First"]
+        for phrase in ["3pm", "2027-02-09"]:
+            self.generate.return_value = {"answer": "Check " + phrase, "sources": [original]}
+            self.assertEqual(self.reflect().json()["sources"], [original, ids["Deadline"]])
+        for phrase in ["25 kg", "13 PM", "2027-02-08"]:
+            self.generate.return_value = {"answer": "Check " + phrase, "sources": [original]}
+            self.assertEqual(self.reflect().json()["sources"], [original])
+        self.generate.return_value = {"answer": "3 PM", "sources": []}
+        self.assertFalse(self.reflect().json()["answer"])
+
     def test_revoked_access_suppresses_output(self):
         viewer, invite = self.viewer()
 

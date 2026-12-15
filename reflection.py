@@ -1,4 +1,5 @@
 """Retrieve bounded evidence across a server-selected set of workspaces."""
+import re
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
@@ -38,12 +39,41 @@ class Draft(Input):
     sources: list[int] = Field(max_length=12)
 
 
-def retrieve(db, spaces, question):
+# Preserve attribution for exact quantities that appear in just one input.
+# A matching detail identifies a passage to review. It cannot prove a conclusion.
+DETAIL = re.compile(
+    r"(?<![\w.:/-])(?:\d{4}-\d{2}-\d{2}|(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*[ap]\.?m"
+    r"|(?:[01]?\d|2[0-3]):[0-5]\d|\d+(?:\.\d+)?\s*(?:%|kg|km|cm|mg|ml|GB|MB|hours?|minutes?))(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def details(text):
+    return {re.sub(r"\s+", "", m.group().casefold()).replace("a.m", "am").replace("p.m", "pm")
+            for m in DETAIL.finditer(text)}
+
+
+def attribute(draft, memories):
+    sources = list(dict.fromkeys(draft.sources))
+    wanted = details(draft.answer)
+    if wanted:
+        matches = {m.number: details(m.quote) & wanted for m in memories}
+        for number, found in matches.items():
+            if number in sources:
+                continue
+            if any(sum(term in values for values in matches.values()) == 1 for term in found):
+                sources.append(number)
+    return sources
+
+
+def retrieve(db, spaces, question, prior=""):
     # Interleave distant parts of long questions, then fill spare slots with
     # recent writing for open-ended prompts with little lexical overlap.
     queries = [question[i:i+256].strip() for i in range(0, len(question), 256)]
     if len(queries) > 3:
         queries = [queries[0], queries[len(queries)//2], queries[-1]]
+    if prior:
+        queries.append(prior[:256])
     ranks = []
     ids = list(spaces)
     pending = 0
@@ -82,6 +112,10 @@ def retrieve(db, spaces, question):
 
 @router.post("/{workspace_id}/reflect")
 def reflect(data: Prompt, request: Request, space: Space, db: DB) -> Reflection:
+    return synthesize(data, request, space, db)
+
+
+def synthesize(data, request, space, db, *, history=None):
     user = account(request, db)
     if data.scope == "owned":
         # Scope never comes from a list of IDs supplied by the browser.
@@ -93,13 +127,15 @@ def reflect(data: Prompt, request: Request, space: Space, db: DB) -> Reflection:
     result = Reflection(question=question, indexing=0, memories=[])
     if suspicious(question) or not spaces:
         return result
-    memories, result.indexing = retrieve(db, spaces, question)
+    prior = history[-1]["user"] if history else ""
+    memories, result.indexing = retrieve(db, spaces, question, prior)
     if not memories:
         return result
     db.commit()
     payload = [{"number": m.number, "updated": m.at.date().isoformat(),
                 "title": m.title, "text": m.quote} for m in memories]
-    raw = reason_model.generate(question, payload)
+    raw = (reason_model.generate(question, payload, history=history)
+           if history else reason_model.generate(question, payload))
     # Even an uncited passage may influence generated prose. Verify every input.
     current = account(request, db)
     if current["id"] != user["id"]:
@@ -120,6 +156,6 @@ def reflect(data: Prompt, request: Request, space: Space, db: DB) -> Reflection:
     if draft.sources and draft.answer.strip():
         if any(i < 1 or i > len(memories) for i in draft.sources):
             raise HTTPException(502, "The model cited an unknown memory. Try again.")
-        result.sources = list(dict.fromkeys(draft.sources))
+        result.sources = attribute(draft, memories)
         result.answer = draft.answer.strip()
     return result

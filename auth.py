@@ -9,7 +9,8 @@ from psycopg import Connection
 from psycopg.errors import UniqueViolation
 
 from database import connect
-from models import Credentials
+from models import Credentials, Input
+from pydantic import Field, SecretStr
 
 router = APIRouter(prefix="/api/auth")
 hasher = PasswordHasher()
@@ -120,7 +121,7 @@ def limit_login(db, address, username):
 @router.post("/login")
 def login(data: Credentials, db: DB, request: Request, response: Response):
     limit_login(db, request.client.host if request.client else "local", data.username)
-    row = db.execute("SELECT id, password_hash FROM accounts WHERE username = %s",
+    row = db.execute("SELECT id, password_hash FROM accounts WHERE username = %s FOR SHARE",
                      (data.username,)).fetchone()
     try:
         hasher.verify(row["password_hash"] if row else dummy, data.password.get_secret_value())
@@ -165,3 +166,45 @@ def demo(db: DB, request: Request, response: Response):
                    (space, ids[source], ids[target]))
     start_session(db, request, response, user_id)
     return {"demo": True}
+
+
+class Reset(Credentials):
+    code: SecretStr = Field(min_length=1, max_length=128)
+
+
+class ConfirmPassword(Input):
+    password: SecretStr = Field(min_length=12, max_length=128)
+
+
+@router.post("/recovery-code")
+def issue_code(data: ConfirmPassword, request: Request, db: DB, user: User):
+    if user["demo"]:
+        raise HTTPException(403, "Keep this library before setting up recovery.")
+    limit_login(db, request.client.host if request.client else "local", user["username"])
+    row = db.execute("SELECT password_hash FROM accounts WHERE id=%s FOR UPDATE",
+                     (user["id"],)).fetchone()
+    if not row or account(request, db)["id"] != user["id"]:
+        raise HTTPException(401, "Sign in again.")
+    try:
+        hasher.verify(row["password_hash"], data.password.get_secret_value())
+    except VerifyMismatchError:
+        raise HTTPException(403, "Check your current password.") from None
+    token = secrets.token_hex(24)
+    db.execute("UPDATE accounts SET recovery_digest=%s WHERE id=%s",
+               (digest(token), user["id"]))
+    return {"code": "-".join(token[i:i+8] for i in range(0, len(token), 8))}
+
+
+@router.post("/recover", status_code=204)
+def recover(data: Reset, request: Request, db: DB):
+    limit_login(db, request.client.host if request.client else "local", data.username)
+    token = data.code.get_secret_value().strip().lower().replace("-", "")
+    row = db.execute("""SELECT id FROM accounts WHERE username=%s AND password_hash IS NOT NULL
+                        AND recovery_digest=%s FOR UPDATE""",
+                     (data.username, digest(token))).fetchone()
+    if not row:
+        raise HTTPException(400, "Check your username and recovery code.")
+    password = hasher.hash(data.password.get_secret_value())
+    db.execute("UPDATE accounts SET password_hash=%s, recovery_digest=NULL WHERE id=%s",
+               (password, row["id"]))
+    db.execute("DELETE FROM sessions WHERE account_id=%s", (row["id"],))

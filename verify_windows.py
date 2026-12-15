@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 import httpx2
 
+import check_conversations
 import check_live
 import check_reflection
 
@@ -83,6 +84,7 @@ with connect(database_url()) as db:
     print("Verified clean database")
 """], **args, check=True)
                 check_live.check(client, seed=15)
+                check_conversations.check(client)
                 check_reflection.check(client)
                 check_reflection.check(client, evening=True)
                 print("Release checks passed")
