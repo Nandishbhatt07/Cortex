@@ -8,8 +8,8 @@ import {
   FileText,
   FileUp,
   Files,
-  FolderPlus,
-  Hash,
+  ArrowRight,
+  Tags,
   LayoutGrid,
   Library,
   List,
@@ -41,7 +41,8 @@ import { ImportDialog } from "./documents";
 import { Sharing } from "./sharing";
 import { Connections, useLinks } from "./graph";
 import { Editor } from "./editor";
-import { Brand, Loading, Modal, TopicArt } from "./shared";
+import { Brand, Loading, Modal } from "./shared";
+import { Landscape } from "./landscape";
 
 const views = [
   ["Library", Library],
@@ -123,40 +124,49 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
       )}
       <aside>
         <Brand />
-        <div className="workspace">
-          <b>{space.name[0].toUpperCase()}</b>
-          <span title={workspaceLabel(space)}>{space.name}</span>
-          <ChevronDown />
-          <select
-            aria-label="Workspace"
-            value={space.id}
-            onChange={(e) => {
-              if (e.target.value === "new") setModal(true);
-              else {
-                setError("");
-                setSpace(spaces.find((w) => w.id === Number(e.target.value))!);
-              }
+        <div className="workspaceRow">
+          <div className="workspace">
+            <b>{space.name[0].toUpperCase()}</b>
+            <span title={workspaceLabel(space)}>{space.name}</span>
+            <ChevronDown />
+            <select
+              aria-label="Workspace"
+              value={space.id}
+              onChange={(e) => {
+                if (e.target.value === "new") setModal(true);
+                else {
+                  setError("");
+                  setSpace(spaces.find((w) => w.id === Number(e.target.value))!);
+                }
+                setDrawer(false);
+              }}
+            >
+              {spaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {workspaceLabel(w)}
+                </option>
+              ))}
+              <option value="new">＋ New workspace</option>
+            </select>
+          </div>
+          <button
+            className="icon addWorkspace"
+            title="New workspace"
+            aria-label="New workspace"
+            onClick={() => {
+              setModal(true);
               setDrawer(false);
             }}
           >
-            {spaces.map((w) => (
-              <option key={w.id} value={w.id}>
-                {workspaceLabel(w)}
-              </option>
-            ))}
-            <option value="new">＋ New workspace</option>
-          </select>
+            <Plus />
+          </button>
         </div>
-        <button
-          className="space-add"
-          onClick={() => {
-            setModal(true);
-            setDrawer(false);
-          }}
-        >
-          <FolderPlus />
-          New workspace
-        </button>
+        {space.role !== "owner" && (
+          <small className="sharedRole">
+            {space.role} · {space.owner}
+          </small>
+        )}
+        <div id="navigation" ref={setSidebar} />
         <button
           className="space-add shareButton"
           onClick={() => {
@@ -167,12 +177,6 @@ export function Dashboard({ user, initialSpaces, onExit }: Props) {
           <Users />
           Sharing &amp; invitations
         </button>
-        {space.role !== "owner" && (
-          <small className="sharedRole">
-            {space.role} · {space.owner}
-          </small>
-        )}
-        <div id="navigation" ref={setSidebar} />
         <div className="profile">
           <b>{user.demo ? "D" : user.username[0].toUpperCase()}</b>
           <div>
@@ -274,6 +278,7 @@ function LibraryView({
   showMenu: () => void;
   hideMenu: () => void;
 }) {
+  const [graphStart, setGraphStart] = useState<number>();
   const [asking, setAsking] = useState(false);
   const readOnly = space.role === "viewer";
   const [items, setItems] = useState<Item[]>([]);
@@ -368,6 +373,7 @@ function LibraryView({
   }, [background, space.id, refreshSearch]);
   const documents = items.filter((i) => i.filename).length;
   const tags = tagsOf(items);
+  const colors = new Map(tags.map(([name], index) => [name, index % 5]));
   const links = items.filter((i) => i.source_url).length;
   const filtered = term ? results.rows : filterItems(items, view, tag);
   if (!term && order === "alpha") filtered.sort((a, b) => a.title.localeCompare(b.title));
@@ -378,6 +384,11 @@ function LibraryView({
     if (reset) setQuery("");
     hideMenu();
   }
+  function explore(item?: Item) {
+    setGraphStart(item?.id);
+    select("Connections", "", true);
+    window.scrollTo(0, 0);
+  }
   return (
     <>
       {sidebar &&
@@ -386,7 +397,11 @@ function LibraryView({
             <h3>Workspace</h3>
             <nav aria-label="Library views">
               {views.map(([name, Icon]) => (
-                <button aria-pressed={view === name} key={name} onClick={() => select(name)}>
+                <button
+                  aria-pressed={view === name}
+                  key={name}
+                  onClick={() => (name === "Connections" ? explore() : select(name))}
+                >
                   <Icon />
                   {name}
                   {name !== "Connections" && (
@@ -411,7 +426,7 @@ function LibraryView({
                   aria-pressed={tag === name}
                   onClick={() => select(view, name === tag ? "" : name)}
                 >
-                  <Hash className={"c" + (i % 5)} />
+                  <i className={"tagDot c" + (i % 5)} aria-hidden="true" />
                   <span>{name}</span>
                   <small>{count}</small>
                 </button>
@@ -433,7 +448,7 @@ function LibraryView({
             type="search"
             aria-label="Search library"
             ref={search}
-            placeholder="Search your library"
+            placeholder="Search"
             maxLength={256}
             value={query}
             onChange={(e) => {
@@ -525,24 +540,28 @@ function LibraryView({
               clear={() => select("Library", "", true)}
             />
           ) : (
-            <div className="hero">
-              <div>
-                <h1>{view === "Library" ? "Knowledge library" : view}</h1>
-                <p>
-                  {view === "Connections"
-                    ? "Follow links and discover related items."
-                    : [
-                        plural(items.length - links - documents, "note"),
-                        plural(documents, "document"),
-                        plural(links, "bookmark"),
-                        plural(tags.length, "tag"),
-                      ].join("  ·  ")}
-                </p>
+            view !== "Connections" && (
+              <div className="hero">
+                <div>
+                  <h1>{view === "Library" ? "Knowledge library" : view}</h1>
+                  <p>
+                    <Library />
+                    {plural(filtered.length, "item")}
+                    <span aria-hidden="true">·</span>
+                    <Tags />
+                    {plural(tagsOf(filtered).length, "tag")}
+                  </p>
+                  <button className="exploreGraph" onClick={() => explore()}>
+                    <Network />
+                    Explore connections
+                    <ArrowRight />
+                  </button>
+                </div>
+                <Landscape />
               </div>
-              <TopicArt tags={tags.map(([name]) => name)} select={(name) => select(view, name)} />
-            </div>
+            )
           )}
-          <div className="heading">
+          <div className={"heading" + (view === "Connections" && !term ? " graphHeading" : "")}>
             <h2>
               {term
                 ? "Search results"
@@ -636,6 +655,7 @@ function LibraryView({
             </div>
           ) : view === "Connections" ? (
             <Connections
+              start={graphStart}
               readOnly={readOnly}
               links={graph}
               clear={() => select("Connections", "", true)}
@@ -650,6 +670,8 @@ function LibraryView({
                   key={item.id}
                   item={item}
                   open={() => setEditor(item)}
+                  explore={() => explore(item)}
+                  colors={colors}
                   pick={setTag}
                   match={mode === "hybrid" && term ? (item as Hit).matched_by : undefined}
                   excerpt={
@@ -716,12 +738,16 @@ function LibraryView({
 
 function Card({
   item,
+  colors,
+  explore,
   open,
   pick,
   excerpt,
   match,
 }: {
   match?: Hit["matched_by"];
+  colors: Map<string, number>;
+  explore: () => void;
   item: Item;
   excerpt?: string;
   open: () => void;
@@ -761,10 +787,18 @@ function Card({
       </button>
       <div className="chips">
         {item.tags.map((t) => (
-          <button key={t} className="chip" onClick={() => pick(t)}>
+          <button key={t} className={"chip tint" + colors.get(t)} onClick={() => pick(t)}>
             #{t}
           </button>
         ))}
+        <button
+          className="icon cardGraph"
+          title="View connections"
+          aria-label={"Connections for " + item.title}
+          onClick={explore}
+        >
+          <Network />
+        </button>
         {link && (
           <a
             href={link}

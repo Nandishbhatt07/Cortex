@@ -45,6 +45,7 @@ test("a saved link gives the target a backlink and disappears when removed", asy
   global.fetch = async (url, init) => {
     if (String(url).endsWith("/notes")) return Response.json([a, b, c]);
     if (String(url).endsWith("/links")) return Response.json([]);
+    if (String(url).endsWith("/suggestions")) return Response.json({ items: [], indexing: false });
     calls.push(init?.method + " " + url);
     return new Response(null, { status: 204 });
   };
@@ -117,4 +118,82 @@ test("capture waits for review, uses the chosen workspace and reports duplicates
   assert.deepEqual(calls, ["/api/workspaces/2/captures"]);
   fireEvent.click(screen.getByText("Open workspace"));
   assert.equal(selected, 2);
+});
+
+test("card shortcut focuses the selected item and a suggestion only saves on request", async () => {
+  const writes: string[] = [];
+  global.fetch = async (url, init) => {
+    const path = String(url);
+    if (path.endsWith("/notes")) return Response.json([a, b, c]);
+    if (path.endsWith("/links")) return Response.json([]);
+    if (path.endsWith("/2/suggestions"))
+      return Response.json({ items: [{ id: 3, excerpt: "An example passage" }], indexing: false });
+    writes.push(init?.method + " " + path);
+    return new Response(null, { status: 204 });
+  };
+  render(<Dashboard user={user} initialSpaces={spaces} onExit={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connections for Field notes" }));
+  await screen.findByText("An example passage");
+  assert.equal((screen.getByLabelText("Start from") as HTMLSelectElement).value, "2");
+  assert.deepEqual(writes, []);
+  fireEvent.click(screen.getByRole("button", { name: "Shared tags" }));
+  await screen.findByText("No other items share these tags.");
+  fireEvent.click(screen.getByRole("button", { name: "By meaning" }));
+  fireEvent.click(screen.getByRole("button", { name: "Link to Example" }));
+  await screen.findByRole("button", { name: "Focus on Example" });
+  assert.equal(screen.queryByRole("button", { name: "Link to Example" }), null);
+  assert.deepEqual(writes, ["PUT /api/workspaces/1/notes/2/links/3"]);
+  await screen.findByText("Linked to Example");
+  fireEvent.click(screen.getByRole("button", { name: "Manage links" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove link to Example" }));
+  await screen.findByText("Links · 0");
+  fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+  await screen.findByRole("button", { name: "Link to Example" });
+  assert.equal(screen.queryByText("Linked to Example"), null);
+  assert.equal(screen.queryByRole("button", { name: "Focus on Example" }), null);
+});
+
+test("viewer can review suggestions but cannot create links", async () => {
+  global.fetch = async (url) => {
+    if (String(url).endsWith("/notes")) return Response.json([a, b, c]);
+    if (String(url).endsWith("/links")) return Response.json([]);
+    return Response.json({ items: [{ id: 2, excerpt: "Study field notes." }], indexing: false });
+  };
+  render(
+    <Dashboard user={user} initialSpaces={[{ ...spaces[0], role: "viewer" }]} onExit={() => {}} />,
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Connections for Background reading" }),
+  );
+  await screen.findByRole("button", { name: "Review Field notes" });
+  assert.equal(screen.queryByRole("button", { name: "Link to Field notes" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Manage links" }), null);
+});
+
+test("changing focus cancels stale suggestions and a failed save keeps the suggestion", async () => {
+  let old: AbortSignal | undefined;
+  global.fetch = async (url, init) => {
+    const path = String(url);
+    if (path.endsWith("/notes")) return Response.json([a, b, c]);
+    if (path.endsWith("/links")) return Response.json([]);
+    if (path.endsWith("/1/suggestions"))
+      return new Promise((_, reject) => {
+        old = init?.signal ?? undefined;
+        old?.addEventListener("abort", () => reject(new Error("discard")));
+      });
+    if (path.endsWith("/2/suggestions"))
+      return Response.json({ items: [{ id: 3, excerpt: "Check this." }], indexing: false });
+    return Response.json({ detail: "Link could not be saved." }, { status: 409 });
+  };
+  render(<Dashboard user={user} initialSpaces={spaces} onExit={() => {}} />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Connections for Background reading" }),
+  );
+  await screen.findByText("Finding related passages…");
+  fireEvent.change(screen.getByLabelText("Start from"), { target: { value: "2" } });
+  fireEvent.click(await screen.findByRole("button", { name: "Link to Example" }));
+  await screen.findByRole("alert");
+  assert.ok(old?.aborted);
+  assert.ok(screen.getByRole("button", { name: "Link to Example" }));
+  assert.equal(screen.queryByRole("button", { name: "Focus on Example" }), null);
 });

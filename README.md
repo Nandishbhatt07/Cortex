@@ -1,6 +1,6 @@
 # Cortex
 
-Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs using keyword, semantic or hybrid retrieval. Use **Ask Cortex** to ask one or two questions, compare passages across sources and open the exact version behind each answer. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
+Cortex is a local personal knowledge library. Capture notes, bookmarks and documents, organize them in private or shared workspaces, and connect them with links and backlinks. Explore a focused knowledge graph, review suggestions by meaning, follow shared tags or capture a page from your browser. Restore earlier versions and search titles, tags, extracted text and source URLs using keyword, semantic or hybrid retrieval. Use **Ask Cortex** to ask one or two questions, compare passages across sources and open the exact version behind each answer. The current interface uses Next.js, React and TypeScript with a FastAPI backend and PostgreSQL storage.
 
 **Local use only.** Run on loopback with synthetic data. Accounts control HTTP access. Anyone with access to the database or the local credentials can read the underlying notes. There is no account recovery, login throttling, or production deployment yet.
 
@@ -63,7 +63,8 @@ Open [Cortex](http://127.0.0.1:8030/) or the [interactive API](http://127.0.0.1:
 7. On a registered local account, use **Sharing & invitations** in the sidebar to invite another local username. See the [two-account walkthrough and permission matrix](docs/07-collaboration.md).
 8. In **Research lab**, choose **Ask Cortex** and try *Which search methods should I compare in a maze?* Open the **Graph traversal** citation and check the highlighted passage. Then ask *Who invented graph traversal?* The sample library has no evidence for that question.
 9. Select the paired example in **Ask Cortex**. Compare the answer about starting a knowledge map with the number of questions to collect for the retrieval experiment. Open the second citation and choose **Back to answer**.
-10. Restart the web app and reload the page. Verify that your saved item is still there.
+10. In **Library**, choose the graph icon on **NetworkX library**. Compare **By meaning** with **Shared tags**. Once indexed, **Building a knowledge map** should appear under **By meaning** if the two items are unlinked. Choose **Link**, check the new neighbor, then remove it under **Manage links** to restore the sample graph.
+11. Restart the web app and reload the page. Verify that your saved item is still there.
 
 Demo sessions are temporary. Signing out ends access to that sample library. Demo accounts older than a day are removed on a subsequent sign-in or session creation. To keep a library, sign out and choose **Create a local account**. Use 3–32 letters, numbers or underscores for the username and 12–128 characters for the password. Registered accounts retain their workspaces after sign-out. Sessions expire after 24 hours.
 
@@ -84,6 +85,7 @@ Integration tests use a randomly named schema and remove it after the run. Use a
 ## Project guide
 
 - [Roadmap and engineering decisions](docs/roadmap.md)
+- [Suggested connections and passage ranking](docs/12-suggested-connections.md)
 - [Compare sources and ask two questions](docs/11-compare-sources.md)
 - [Local releases, backup, rollback and HTTP measurements](docs/10-local-release.md)
 - [Ask Cortex, citations and limitations](docs/09-grounded-answers.md)

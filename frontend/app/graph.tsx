@@ -7,6 +7,9 @@ import {
   FileUp,
   Link2,
   Network,
+  Sparkles,
+  Tags,
+  Check,
   Unlink,
 } from "lucide-react";
 import { api, collection, Item, message, relatedTo } from "./library";
@@ -247,7 +250,179 @@ function Wires({ count, incoming }: { count: number; incoming: boolean }) {
   );
 }
 
+type Suggestions = { items: { id: number; excerpt: string }[]; indexing: boolean };
+
+function Discover({
+  focus,
+  items,
+  links,
+  edit,
+  readOnly,
+}: {
+  focus: Item;
+  items: Item[];
+  links: Links;
+  edit: (item: Item) => void;
+  readOnly: boolean;
+}) {
+  const [byTag, setByTag] = useState(false);
+  const [matches, setMatches] = useState<Suggestions>();
+  const [failure, setFailure] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState<number>();
+  const [savedId, setSavedId] = useState<number>();
+  const [linkError, setLinkError] = useState("");
+  const { incoming, outgoing } = neighbors(focus, items, links.edges);
+  const saved = outgoing.find((item) => item.id === savedId)?.title;
+  const linked = new Set([...incoming, ...outgoing].map((item) => item.id));
+  const related = relatedTo(focus, items);
+  const available = new Map(
+    items
+      .filter((item) => item.id !== focus.id && !linked.has(item.id))
+      .map((item) => [item.id, item]),
+  );
+  const path = collection(focus.workspace_id) + "/" + focus.id + "/suggestions";
+  useEffect(() => {
+    const controller = new AbortController();
+    let polls = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const data = await api<Suggestions>(path, "GET", undefined, controller.signal);
+        if (controller.signal.aborted) return;
+        setMatches(data);
+        if (data.indexing) {
+          if (polls++ < 5) timer = setTimeout(load, 3000);
+          else setFailure("This item is still waiting for the search index.");
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setMatches(undefined);
+          setFailure(message(err));
+        }
+      }
+    }
+    setFailure("");
+    void load();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [path, attempt, links.edges]);
+
+  async function connect(item: Item) {
+    setLinkError("");
+    setSavedId(undefined);
+    setSaving(item.id);
+    try {
+      await links.change(focus.id, item.id, true);
+      setSavedId(item.id);
+    } catch (err) {
+      setLinkError(message(err));
+    } finally {
+      setSaving(undefined);
+    }
+  }
+
+  const candidates =
+    matches?.items.flatMap((row) => {
+      const item = available.get(row.id);
+      return item ? [{ item, excerpt: row.excerpt }] : [];
+    }) ?? [];
+  return (
+    <section className="discovery" aria-label="Suggested connections">
+      <div className="discoverTools">
+        <h2>Related items</h2>
+        <div className="toggle">
+          <button aria-pressed={!byTag} onClick={() => setByTag(false)}>
+            <Sparkles />
+            By meaning
+          </button>
+          <button aria-pressed={byTag} onClick={() => setByTag(true)}>
+            <Tags />
+            Shared tags
+          </button>
+        </div>
+      </div>
+      {saved && (
+        <p role="status" className="linkSuccess">
+          <Check />
+          Linked to {saved}
+        </p>
+      )}
+      {linkError && <p role="alert">{linkError}</p>}
+      {byTag ? (
+        <div className="suggestions">
+          {related.length ? (
+            related.map(({ item, shared }) => (
+              <button key={item.id} onClick={() => edit(item)}>
+                {item.title}
+                <ArrowRight />
+                <small>{shared.map((t) => "#" + t).join("  ")}</small>
+              </button>
+            ))
+          ) : (
+            <p>No other items share these tags.</p>
+          )}
+        </div>
+      ) : failure ? (
+        <div role="alert">
+          {failure}{" "}
+          <button className="text" onClick={() => setAttempt((n) => n + 1)}>
+            Retry suggestions
+          </button>
+        </div>
+      ) : !matches ? (
+        <p role="status">Finding related passages…</p>
+      ) : matches.indexing ? (
+        <p role="status">Waiting for this item to be indexed…</p>
+      ) : candidates.length ? (
+        <div className="matchRows">
+          {candidates.map(({ item, excerpt }) => (
+            <div className="matchRow" key={item.id}>
+              <button
+                className="matchPreview"
+                aria-label={"Review " + item.title}
+                onClick={() => edit(item)}
+              >
+                <span
+                  className={item.filename ? "tile amber" : item.source_url ? "tile green" : "tile"}
+                >
+                  {item.filename ? <FileUp /> : item.source_url ? <Bookmark /> : <FileText />}
+                </span>
+                <span>
+                  <strong>
+                    {item.title}
+                    <ArrowUpRight />
+                  </strong>
+                  <span className="preview">
+                    {excerpt || item.source_url || "Similar title or tags"}
+                  </span>
+                </span>
+              </button>
+              {!readOnly && (
+                <button
+                  className="outline addLink"
+                  disabled={saving !== undefined}
+                  aria-label={"Link to " + item.title}
+                  onClick={() => void connect(item)}
+                >
+                  <Link2 />
+                  {saving === item.id ? "Linking…" : "Link"}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p>No new matches by meaning. Try shared tags or choose another item.</p>
+      )}
+    </section>
+  );
+}
+
 export function Connections({
+  start,
   readOnly = false,
   rows,
   all,
@@ -256,19 +431,19 @@ export function Connections({
   clear,
 }: {
   readOnly?: boolean;
+  start?: number;
   rows: Item[];
   all: Item[];
   edit: (item: Item) => void;
   links: Links;
   clear: () => void;
 }) {
-  const [id, setId] = useState<number>();
+  const [id, setId] = useState<number | undefined>(start);
   const visible = all.filter((n) => n.workspace_id === rows[0].workspace_id);
   const connected = new Set(links.edges.flatMap((e) => [e.source_id, e.target_id]));
   const fallback = rows.find((n) => connected.has(n.id)) ?? rows[0];
   const focus = rows.find((item) => item.id === id) ?? fallback;
   const { incoming, outgoing } = neighbors(focus, visible, links.edges);
-  const related = relatedTo(focus, visible);
   function visit(item: Item) {
     if (!rows.some((n) => n.id === item.id)) clear();
     setId(item.id);
@@ -327,20 +502,14 @@ export function Connections({
             ? "This item has no links."
             : "Choose Manage links to connect this item to another one."}
       </p>
-      <h3>Related by shared tags</h3>
-      <div className="suggestions">
-        {related.length ? (
-          related.map(({ item, shared }) => (
-            <button key={item.id} onClick={() => edit(item)}>
-              {item.title}
-              <ArrowRight />
-              <small>{shared.map((t) => "#" + t).join("  ")}</small>
-            </button>
-          ))
-        ) : (
-          <p>No other items share these tags.</p>
-        )}
-      </div>
+      <Discover
+        key={focus.id + "-" + focus.updated_at}
+        focus={focus}
+        items={visible}
+        edit={edit}
+        links={links}
+        readOnly={readOnly}
+      />
     </section>
   );
 }
