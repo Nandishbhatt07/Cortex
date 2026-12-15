@@ -8,6 +8,10 @@ Cortex is a personal second brain for capturing what you notice, following up on
 
 For the checked local release, see [deployment and recovery](docs/10-local-release.md). The portable app listens on port 8030. The optional release container uses 8040 and a separate database. Check [readiness](http://127.0.0.1:8030/health/ready) for the running API version.
 
+## Journal and availability
+
+Open **Today** to browse by last edit date, revisit an older memory or resume a quick note after a refresh. The [Windows guide](docs/windows-release.md#day-to-day-operation) covers draft privacy and connectivity. The manual launcher runs on this computer while it is awake. No Windows sign-in task is installed.
+
 ## Private Windows release
 
 Use the [offline installation guide](docs/windows-release.md) for an existing release ZIP. The archive starts a new database. To retain the current library, run **Start Cortex.cmd** from the original project folder.
@@ -18,7 +22,7 @@ From a clean, trusted build directory with a current frontend export, build and 
 
 ```powershell
 .\.venv\Scripts\python.exe package_windows.py
-.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.15.0-windows-x64.zip --sha256 <trusted-digest>
+.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.16.0-windows-x64.zip --sha256 <trusted-digest>
 ```
 
 ## Run locally

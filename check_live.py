@@ -106,6 +106,33 @@ def check(client, *, seed=None):
         client.delete(f"{root}/notes/{item_id}").raise_for_status()
     print("Confirmed retry, two graph links, saved review date and completion")
 
+    # Exercise the real background subprocess and verify the indexed content
+    # and original bytes, even when the health probes on their own look fine.
+    payload = b"Rainwater reservoir inspection scheduled for Saturday."
+    job = client.post(root + "/documents", content=payload,
+                      headers={"X-Filename": "inspection.txt"}).raise_for_status().json()
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        job = client.get(f"{root}/documents/{job['id']}").raise_for_status().json()
+        if job["state"] == "failed":
+            raise AssertionError("Document worker failed")
+        if job["state"] == "ready":
+            break
+        time.sleep(0.5)
+    else:
+        raise TimeoutError("Document worker did not publish the file")
+    document = f"{root}/notes/{job['note_id']}"
+    try:
+        indexed("rainwater reservoir")
+        if client.get(document + "/file").raise_for_status().content != payload:
+            raise AssertionError("Downloaded bytes differ")
+        if client.get(document).raise_for_status().json()["body"] != payload.decode():
+            raise AssertionError("Text extraction failed")
+        print("Verified background document processing, search and download")
+    finally:
+        client.delete(document).raise_for_status()
+
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

@@ -75,11 +75,13 @@ For a database cutover, pause writes first. Validate the restored database with 
 
 ## Rehearse failure and rollback
 
-Run `uv run --locked python rehearse.py` from the Windows portable setup with the PostgreSQL client binaries, MiniLM and Git history including `df7f4fa`. The drill creates an independent password-protected local cluster under `.local/`, uses two temporary databases and removes them on exit. It exercises refusal paths, restores a synthetic note and document, verifies history, file bytes, search and session exclusion, then runs the previous API in a separate Python interpreter. The current API must read an edit made by that older API.
+Run `uv run --locked python rehearse.py` from the Windows portable setup with the PostgreSQL client binaries, MiniLM and Git history including `49fb668`. The drill creates an independent password-protected local cluster under `.local/`, uses two temporary databases and removes them on exit. It exercises refusal paths, restores a synthetic note and document, verifies history, file bytes, search and session exclusion, then runs the previous API in a separate Python interpreter. The current API must read an edit made by that older API.
 
 The local drill produced a 37,525-byte archive in 0.227 seconds. Restore took 0.277 seconds. These timings cover a tiny synthetic archive and exclude provisioning and validation. This was an API compatibility check using the current Python dependencies. Container and frontend rollback remain untested.
 
-For an application-only rollback, confirm migration compatibility first. Version 0.10.0 adds no schema changes over 0.9.0. If a compatible prior image is available, set `CORTEX_TAG` to its exact tag and run `docker compose --env-file .env.release -f compose.release.yaml up -d --no-build --no-deps app`. Check the version, sign-in and a saved item. Older versions without health routes expose the API version at `/openapi.json` under `info.version`. If the schema is incompatible, stop writes and plan recovery or a forward migration before changing versions.
+The 0.16.0 rehearsal restored synthetic data and ran the 0.15.0 API from commit 49fb668. The older API read and edited the restored note, and the current API read that edit. The test uses current Python dependencies for both API revisions. It does not replace validation of a previous binary on the target machine.
+
+For an application-only rollback, confirm migration compatibility first. Version 0.16.0 adds no schema changes over 0.15.0. If a compatible prior image is available, set `CORTEX_TAG` to its exact tag and run `docker compose --env-file .env.release -f compose.release.yaml up -d --no-build --no-deps app`. Check the version, sign-in and a saved item. Older versions without health routes expose the API version at `/openapi.json` under `info.version`. If the schema is incompatible, stop writes and plan recovery or a forward migration before changing versions.
 
 ## Reproduce the HTTP measurements
 

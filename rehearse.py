@@ -21,7 +21,7 @@ from api import create_app
 from database import ROOT, connect
 from local_db import BIN, LOCAL
 
-PREVIOUS = "df7f4fa"
+PREVIOUS = "49fb668"
 NOTE = {"title": "Conference", "body": "Opening on Thursday", "tags": ["events"]}
 ORIGINAL = {"title": "Conference", "body": "Opening on Wednesday"}
 DOCUMENT = b"Research agenda\nWorkshop starts at noon."
@@ -98,17 +98,18 @@ def exercise_previous(folder, url, credentials, item):
     old = folder / "previous"
     archive = folder / "previous.zip"
     subprocess.run(["git", "archive", "--format=zip", "-o", archive, PREVIOUS,
-                    "*.py", "migrations", "web"], cwd=ROOT, check=True)
+                    "*.py", "migrations", "web", "pyproject.toml"], cwd=ROOT, check=True)
     with zipfile.ZipFile(archive) as files:
         files.extractall(old)
     script = """
-import json, sys
+import json, sys, tomllib
+from pathlib import Path
 from fastapi.testclient import TestClient
 from api import create_app
 url, credentials, item, note = json.load(sys.stdin)
 app = create_app(url)
 with TestClient(app, base_url='http://localhost') as client:
-    if app.version != '0.9.0':
+    if app.version != tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]:
         raise RuntimeError('Wrong rollback version')
     client.post('/api/auth/login', json=credentials).raise_for_status()
     if client.get(item).json()['body'] != note['body']:

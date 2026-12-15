@@ -19,6 +19,7 @@ Each milestone ends with a demonstration, a test of what can go wrong and a shor
 | 13 Â· Follow-up questions | Use short-lived conversational context and refreshed citations | Resolve a reference, change topics and verify that removed access or switching workspaces clears context. |
 | 14 Â· Daily memory | Capture ideas, connect them while writing, track tasks and revisit conclusions | Verify real save retries, conflict handling, private scheduling and links across unfamiliar notes. |
 | 15 Â· Retrieval quality in everyday use | Measure missed memories, misleading passages and usefulness on unseen prompts | Record independently written examples, compare with keyword search and publish recall, citation accuracy and latency. |
+| 16 · Daily journal and release recovery | Browse recent dates, recover a quick note in the same tab and show server health. | Rehearse an uncertain save, a clean install and rollback to 0.15.0. |
 
 ## Engineering record
 
@@ -128,6 +129,10 @@ Use a separate [Reflect mode](15-reflect.md) with a quantized Qwen3 model. An ex
 
 Package the Python runtime, locked production dependencies, model binaries, PostgreSQL tools and exported frontend from an explicit set of paths. Start with a new library and check the extracted application on separate ports before treating the build as usable. This costs disk space and adds release testing, but allows startup without a system Python install or package downloads. The [Windows guide](windows-release.md) covers the installation. The Compose build still needs an independent deployment test.
 
+### Decision 022 · Recover unsaved writing in the current tab
+
+Use session storage for quick notes in owned workspaces. Separate drafts by account and workspace, preserve the retry ID before sending a save, and clear the draft on success. Keep link IDs instead of copying other notes. A persistent offline queue would require conflict handling and a retention policy for private drafts. The tab gives a smaller recovery window, with no automatic submission after a disconnect. A last-edit date is sufficient for browsing current work. Historical reconstruction still uses item versions.
+
 ## Progress log
 
 | Date | State | Evidence |
@@ -151,3 +156,4 @@ Package the Python runtime, locked production dependencies, model binaries, Post
 | 2026-12-15 | [Milestone 14](14-daily-memory.md) local journal verified, review open | Ran 71 backend tests, then reran 25 answer and memory tests including a new regression. 42 frontend and 2 simulated popup tests, TypeScript, the lockfile check and static export passed. Live HTTP checks verified a checkout incident and its later fix, task persistence, retry handling, private reviews and stale edit rejection. Checked related notes while writing at 375 and 783 px. Student walkthrough, remote CI, installed extension and production deployment remain open. |
 | 2026-12-15 | [Personal reflection](15-reflect.md) local check verified, review open | 35 backend and 43 UI tests plus 2 simulated popup checks passed. TypeScript and export passed. The first reversed example had an incomplete citation. After revising the prompt both live examples cited both workspaces, selecting 7 AM in 12.43 s and 8 PM in 9.12 s. These are demonstration timings only. Student explanation and independent retrieval evaluation remain open. |
 | 2026-12-15 | Windows 0.15.0 release tested locally | 77 backend tests and 2 packaging checks passed. Verified an empty new database, independent interpreter, document and embedding worker readiness, changed answers, two cross-workspace recommendations and their sources. The rollback rehearsal restored the test database but stopped at its historical version assertion. Rollback to 0.14.0, public hosting and remote CI remain unverified. |
+| 2026-12-15 | Journal and deployment checks for 0.16.0 | 79 backend, 48 frontend and two simulated extension tests passed. TypeScript and production export passed. Verified rollback and forward reads with 0.15.0. The clean Windows release passed live checks for document extraction, indexing, download and two cited Qwen recommendations. Visual review, Docker and remote CI remain open. |
