@@ -21,7 +21,7 @@ from api import create_app
 from database import ROOT, connect
 from local_db import BIN, LOCAL
 
-PREVIOUS = "7d9d6e2"
+PREVIOUS = "9bc7c50"
 NOTE = {"title": "Conference", "body": "Opening on Thursday", "tags": ["events"]}
 ORIGINAL = {"title": "Conference", "body": "Opening on Wednesday"}
 DOCUMENT = b"Research agenda\nWorkshop starts at noon."

@@ -56,6 +56,25 @@ class MemoryTests(RetrievalCase):
         self.assertEqual(reader.put(path, json={"review_on":None}).status_code, 404)
         self.assertEqual(self.quick(" ").status_code, 422)
 
+    def test_pins_are_private_idempotent_and_leave_note_versions_unchanged(self):
+        item = self.quick("Keep near the top").json()
+        path = self.notes + "/" + str(item["id"])
+        reader = self.enterContext(TestClient(self.app, base_url="http://localhost"))
+        own = self.register(reader, "pin_reader")
+        invite = self.client.post(self.base + "/members", json={"username":"pin_reader","role":"viewer"}).json()["id"]
+        reader.post(f"/api/invitations/{invite}/accept").raise_for_status()
+        for value in (True, True, False, False, True):
+            reader.put(path+"/pin", json={"pinned":value}).raise_for_status()
+            self.assertEqual(reader.get(self.notes).json()[0].get("pinned",False), value)
+        self.assertNotIn("pinned", self.client.get(self.notes).json()[0])
+        self.assertEqual(self.client.get(path).json()["updated_at"], item["updated_at"])
+        self.assertEqual(reader.put(path+"/pin", json={"pinned":"yes"}).status_code, 422)
+        self.assertEqual(reader.put(own+"/notes/"+str(item["id"])+"/pin", json={"pinned":True}).status_code,404)
+        self.client.delete(self.base+f"/members/{invite}").raise_for_status()
+        self.assertEqual(reader.put(path+"/pin", json={"pinned":False}).status_code,404)
+        self.client.delete(path).raise_for_status()
+        self.assertEqual(self.db.execute("SELECT count(*) AS n FROM pins").fetchone()["n"],0)
+
     def test_old_revision_cannot_overwrite_or_delete_a_later_edit(self):
         note = self.quick("Original").json()
         path = self.notes + "/" + str(note["id"])

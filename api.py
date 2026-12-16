@@ -77,7 +77,7 @@ def create_app(url=None, *, run_worker=False):
             stop.set()
             await asyncio.gather(*(asyncio.to_thread(thread.join, 30) for thread in threads))
 
-    app = FastAPI(title="Cortex", version="0.17.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.18.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")

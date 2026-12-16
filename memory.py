@@ -15,7 +15,25 @@ router = APIRouter(prefix="/api/workspaces/{workspace_id}")
 
 
 class ListedNote(Note):
+    pinned: bool = False
     review_on: date | None = None
+
+
+class Pin(Input):
+    pinned: bool = Field(strict=True)
+
+
+@router.put("/notes/{note_id}/pin")
+def pin(note_id: Identifier, data: Pin, space: Space, user: User, db: DB):
+    """Pins belong to the reader. They never edit the underlying note."""
+    required(db.execute("SELECT id FROM notes WHERE workspace_id=%s AND id=%s FOR KEY SHARE",
+                        (space, note_id)).fetchone())
+    key = (user["id"], note_id)
+    if data.pinned:
+        db.execute("INSERT INTO pins(account_id,note_id) VALUES (%s,%s) ON CONFLICT DO NOTHING", key)
+    else:
+        db.execute("DELETE FROM pins WHERE account_id=%s AND note_id=%s", key)
+    return data
 
 
 class Schedule(Input):

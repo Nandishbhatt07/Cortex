@@ -39,11 +39,15 @@ item = collection + "/{note_id}"
 
 @router.get(collection, response_model_exclude_unset=True)
 def list_notes(space: Space, db: DB, user: User) -> list[ListedNote]:
-    rows = db.execute("""SELECT i.*,r.review_on FROM library_items i
+    rows = db.execute("""SELECT i.*,r.review_on,p.note_id IS NOT NULL AS pinned
+                         FROM library_items i
+                         LEFT JOIN pins p ON p.note_id=i.id AND p.account_id=%s
                          LEFT JOIN reviews r ON r.note_id=i.id AND r.account_id=%s
                          WHERE i.workspace_id=%s ORDER BY i.updated_at DESC, i.id DESC""",
-                      (user["id"], space)).fetchall()
+                      (user["id"], user["id"], space)).fetchall()
     for row in rows:
+        if not row["pinned"]:
+            del row["pinned"]
         if row["review_on"] is None:
             del row["review_on"]
     return rows
