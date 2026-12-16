@@ -43,6 +43,6 @@ Use [ranked search](04-search.md) with `kind` set to `document` to restrict resu
 
 ## Limits and review
 
-File parsing runs in a subprocess with a deadline. There is no enforced memory quota, malware scanning or hardened parser sandbox. Keep this release local. History and stored originals grow with usage, and the browser still loads the full workspace for browsing.
+File parsing runs in a subprocess with a deadline. There is no enforced memory quota, malware scanning or hardened parser sandbox. Keep this release local. History and stored originals grow with usage. The [current library](19-browsing.md) requests paged previews and loads full text when an item opens.
 
 For the later walkthrough, predict what should happen if a worker stops just after claiming an upload. Run `uv run --locked python -m unittest -v test_api.LibraryTests.test_document_interruption_reclaim_and_duplicate` and trace the attempts. Explain why two workers can extract the same file but only one can publish it. What would have to change to store the files in object storage and queue jobs in Redis?

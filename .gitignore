@@ -15,3 +15,9 @@ frontend/out/
 frontend/next-env.d.ts
 !.env.release.example
 *.dump
+
+# Private scratch files and binary installers
+/tmp/
+*.log
+Cortex-*-windows-*.zip
+Cortex-*-windows-*.zip.sha256
