@@ -7,9 +7,9 @@ import { Brand, Loading, AccountFields } from "./shared";
 import { CaptureReview, Draft, readCapture } from "./capture";
 import { Connection } from "./journal";
 import { Recovery } from "./recovery";
-import { Dashboard } from "./dashboard";
+import type { Dashboard } from "./dashboard";
 
-type Session = { user: Account; spaces: Workspace[] };
+type Session = { Dashboard: typeof Dashboard; user: Account; spaces: Workspace[] };
 
 export default function Home() {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -22,9 +22,12 @@ export default function Home() {
     setLoading(true);
     try {
       const user = await api<Account>("/api/auth/me");
-      const spaces = await api<Workspace[]>("/api/workspaces");
+      const [spaces, { Dashboard }] = await Promise.all([
+        api<Workspace[]>("/api/workspaces"),
+        import("./dashboard"),
+      ]);
       if (!spaces.length) throw new Error("No workspace available.");
-      setSession({ user, spaces });
+      setSession({ user, spaces, Dashboard });
     } catch (err) {
       if (!(err instanceof RequestError && err.status === 401)) setError(message(err));
     } finally {
@@ -73,7 +76,7 @@ export default function Home() {
       />
     );
   return (
-    <Dashboard
+    <session.Dashboard
       connection={<Connection />}
       user={session.user}
       initialSpaces={session.spaces}
@@ -115,35 +118,8 @@ function Welcome({ onReady, capturing }: { onReady: () => void; capturing: boole
           <br />
           your <em>thoughts.</em>
         </h1>
-        <p>
-          Capture a passing idea. Trace its connections. Pick up a conversation where you left off.
-        </p>
-        <svg aria-hidden="true" viewBox="0 0 700 260" preserveAspectRatio="none" fill="none">
-          {Array.from({ length: 25 }, (_, i) => (
-            <path
-              key={i}
-              stroke="#b25532"
-              strokeOpacity={0.66 - i * 0.018}
-              strokeWidth="1.2"
-              d={
-                "M-10 " +
-                (122 + i * 8) +
-                " C195 " +
-                (310 + i * 3) +
-                " 270 " +
-                (-50 + i * 15) +
-                " 455 " +
-                (125 + i * 6) +
-                " S650 " +
-                (200 - i * 7) +
-                " 730 " +
-                (126 - i * 5)
-              }
-            />
-          ))}
-          <circle cx="455" cy="125" r="7" fill="#a64226" />
-          <circle cx="455" cy="125" r="14" stroke="#a64226" />
-        </svg>
+        <p>A private journal for your notes, reading and conversations.</p>
+        <div className="coverScene" aria-hidden="true" />
       </div>
       {recover && <Recovery reset close={() => setRecover(false)} />}
       <form
@@ -156,7 +132,9 @@ function Welcome({ onReady, capturing }: { onReady: () => void; capturing: boole
         {capturing && <p>Sign in to review your bookmark.</p>}
         <h2>{register ? "Create your account" : "Sign in"}</h2>
         <p>
-          {register ? "Your library will be stored on this computer." : "Open your local library."}
+          {register
+            ? "Your library will be stored on this computer."
+            : "Return to your personal library."}
         </p>
         <AccountFields register={register} />
         {!register && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, CalendarDays, RotateCw } from "lucide-react";
 import { api, Item, RequestError } from "./library";
 
@@ -28,7 +28,10 @@ export function JournalDays({
   items: Item[];
 }) {
   const date = localDate(selected);
-  const activity = new Set(items.map((item) => calendarDay(new Date(item.updated_at))));
+  const activity = useMemo(
+    () => new Set(items.map((item) => calendarDay(new Date(item.updated_at)))),
+    [items],
+  );
   const start = calendarDay(date, -((date.getDay() + 6) % 7));
   function shift(offset: number) {
     const next = calendarDay(date, offset);
@@ -37,35 +40,43 @@ export function JournalDays({
   return (
     <>
       <div className="dayTitle">
-        <h1>
-          {selected === today ? "Today" : date.toLocaleDateString(undefined, { weekday: "long" })}
-        </h1>
-        <div className="dateControls">
-          {selected !== today && (
-            <button className="backToday" onClick={() => choose(today)}>
-              Today
-            </button>
-          )}
-          <label className="dateJump">
-            <CalendarDays />
-            <time dateTime={selected}>
-              {date.toLocaleDateString(undefined, {
-                day: "numeric",
-                month: "long",
-                year: "numeric",
-              })}
-            </time>
-            <input
-              type="date"
-              aria-label="Go to date"
-              value={selected}
-              max={today}
-              onChange={(e) => {
-                const next = e.currentTarget.value;
-                if (next && next <= today && e.currentTarget.validity.valid) choose(next);
-              }}
-            />
-          </label>
+        <div className="dayText">
+          <p className="folio">
+            {selected === today
+              ? date.toLocaleDateString(undefined, { weekday: "long" })
+              : "Past entry"}{" "}
+            · Journal
+          </p>
+          <h1>
+            {selected === today ? "Today" : date.toLocaleDateString(undefined, { weekday: "long" })}
+          </h1>
+          <div className="dateControls">
+            {selected !== today && (
+              <button className="backToday" onClick={() => choose(today)}>
+                Today
+              </button>
+            )}
+            <label className="dateJump">
+              <CalendarDays />
+              <time dateTime={selected}>
+                {date.toLocaleDateString(undefined, {
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })}
+              </time>
+              <input
+                type="date"
+                aria-label="Go to date"
+                value={selected}
+                max={today}
+                onChange={(e) => {
+                  const next = e.currentTarget.value;
+                  if (next && next <= today && e.currentTarget.validity.valid) choose(next);
+                }}
+              />
+            </label>
+          </div>
         </div>
       </div>
       <div className="weekLine" role="group" aria-label="Journal week">

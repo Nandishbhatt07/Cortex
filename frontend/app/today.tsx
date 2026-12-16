@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUpRight,
+  Maximize2,
   Bell,
   Bookmark,
   Check,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { api, collection, Item, message, Workspace, tagsOf } from "./library";
 
+import { Modal, WordCount } from "./shared";
 import { JournalDays, calendarDay, readDraft, writeDraft } from "./journal";
 export { calendarDay } from "./journal";
 
@@ -76,6 +78,7 @@ export function QuickNote({
   items?: Item[];
   dirty?: (value: boolean) => void;
 }) {
+  const [focus, setFocus] = useState(false);
   const [restored] = useState(() => readDraft(storageKey));
   const [text, setText] = useState(restored?.text ?? initial);
   const [date, setDate] = useState(restored?.date ?? "");
@@ -87,6 +90,26 @@ export function QuickNote({
   const connected = sources.length > 0;
   const shared = space.role === "editor";
   const input = useRef<HTMLTextAreaElement>(null);
+  const cursor = useRef<{ start: number; end: number; scroll: number } | null>(null);
+  function switchWriter(expanded: boolean) {
+    const field = input.current;
+    if (field)
+      cursor.current = {
+        start: field.selectionStart,
+        end: field.selectionEnd,
+        scroll: field.scrollTop,
+      };
+    setFocus(expanded);
+  }
+  useEffect(() => {
+    const field = input.current,
+      position = cursor.current;
+    if (!field || !position) return;
+    cursor.current = null;
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(position.start, position.end);
+    field.scrollTop = position.scroll;
+  }, [focus]);
   const [selected, setSelected] = useState<Memory[]>(() =>
     (restored?.ids ?? []).flatMap((id) => {
       const item = items.find((it) => it.id === id);
@@ -166,6 +189,7 @@ export function QuickNote({
       });
       if (storageKey) writeDraft(storageKey);
       setSelected([]);
+      setFocus(false);
       receipt.current = "";
       setText("");
       setDate("");
@@ -177,9 +201,9 @@ export function QuickNote({
       setBusy(false);
     }
   }
-  return (
+  const form = (
     <form
-      className="jot"
+      className={focus ? "jot focusWriter" : "jot"}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -231,7 +255,24 @@ export function QuickNote({
             Task
           </button>
         )}
-        {!date && !connected && <small>Use #tags to organize</small>}
+        {!connected && !focus && (
+          <button
+            type="button"
+            className="addTask expandJot"
+            title="Focus writing"
+            aria-label="Focus writing"
+            disabled={busy}
+            onClick={() => switchWriter(true)}
+          >
+            <Maximize2 />
+            <span>Focus</span>
+          </button>
+        )}
+        {focus ? (
+          <WordCount text={text} />
+        ) : (
+          !date && !connected && <small>Use #tags to organize</small>
+        )}
         <button className="primary" disabled={busy || !text.trim()} title="Ctrl + Enter">
           {busy ? "Saving…" : connected ? "Save linked note" : "Save"}
         </button>
@@ -282,9 +323,9 @@ export function QuickNote({
             text.trim() &&
             (stored
               ? recovered
-                ? "Draft restored � "
-                : "Draft in this tab � "
-              : "Draft storage unavailable � ")}
+                ? "Draft restored · "
+                : "Draft in this tab · "
+              : "Draft storage unavailable · ")}
           {busy ? "Saving to " : "Save to "}
           {space.name}
           {shared ? " · shared workspace" : ""}
@@ -295,6 +336,18 @@ export function QuickNote({
       )}
       {error && <p role="alert">{error}</p>}
     </form>
+  );
+  return focus ? (
+    <Modal
+      title="Focus writing"
+      close={() => {
+        if (!busy) switchWriter(false);
+      }}
+    >
+      {form}
+    </Modal>
+  ) : (
+    form
   );
 }
 
@@ -312,24 +365,28 @@ export function openTasks(items: Item[]) {
 export function Pattern({
   items,
   now,
+  allTasks,
   explore,
 }: {
   items: Item[];
   now: Date;
+  allTasks?: ReturnType<typeof openTasks>;
   explore: (text: string) => void;
 }) {
   const start = calendarDay(now, -6);
+  const end = calendarDay(now);
   const recent = items.filter((item) => {
     const day = calendarDay(new Date(item.updated_at));
-    return day >= start && day <= calendarDay(now);
+    return day >= start && day <= end;
   });
   const [topic] = tagsOf(recent);
   const group = topic && topic[1] >= 2 ? recent.filter((i) => i.tags.includes(topic[0])) : recent;
-  const tasks = openTasks(group);
+  const groupIds = new Set(group.map((i) => i.id));
+  const tasks = allTasks ? allTasks.filter((t) => groupIds.has(t.item.id)) : openTasks(group);
   if (group.length < 2 && !tasks.length) return null;
   const days = new Set(group.map((i) => calendarDay(new Date(i.updated_at)))).size;
   const tag = topic && topic[1] >= 2 ? " tagged #" + topic[0] : "";
-  const names = group
+  const names = (tasks.length ? Array.from(new Set(tasks.map((t) => t.item))) : group)
     .slice(0, 3)
     .map((i) => "“" + i.title + "”")
     .join(", ");
@@ -361,6 +418,7 @@ export function Pattern({
 }
 
 type Props = {
+  pin?: (item: Item) => React.ReactNode;
   insight?: (text: string) => void;
   storageKey?: string;
   active: boolean;
@@ -375,6 +433,7 @@ type Props = {
 };
 
 export function Today({
+  pin,
   insight,
   storageKey,
   active,
@@ -397,14 +456,20 @@ export function Today({
     return () => clearTimeout(timer);
   }, [last]);
   useEffect(() => {
-    const tick = () => setNow(new Date());
+    if (!active) return;
+    const tick = () =>
+      setNow((current) => {
+        const next = new Date();
+        return calendarDay(current) === calendarDay(next) ? current : next;
+      });
+    tick();
     const timer = setInterval(tick, 60000);
     window.addEventListener("focus", tick);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", tick);
     };
-  }, []);
+  }, [active]);
   const day = calendarDay(now);
   const [past, setPast] = useState("");
   const selectedDay = active && past && past < day ? past : day;
@@ -439,15 +504,20 @@ export function Today({
       setBusy(false);
     }
   }
-  const scheduled = items
-    .filter((i) => i.review_on)
-    .sort((a, b) => a.review_on!.localeCompare(b.review_on!));
-  const due = scheduled.filter((i) => i.review_on! <= day);
-  const later = scheduled.slice(due.length);
-  const recent = items.filter((i) => !i.review_on).slice(0, 5);
-  const older = items.filter(
-    (i) => !i.review_on && calendarDay(new Date(i.updated_at)) < day && !recent.includes(i),
-  );
+  const { pinned, recent, older, due, later } = useMemo(() => {
+    const scheduled = items
+      .filter((i) => i.review_on)
+      .sort((a, b) => a.review_on!.localeCompare(b.review_on!));
+    const due = scheduled.filter((i) => i.review_on! <= day);
+    const free = items.filter((i) => !i.review_on && !i.pinned);
+    return {
+      pinned: items.filter((i) => i.pinned && (!i.review_on || i.review_on > day)),
+      recent: free.slice(0, 5),
+      older: free.slice(5).filter((i) => calendarDay(new Date(i.updated_at)) < day),
+      due,
+      later: scheduled.slice(due.length).filter((i) => !i.pinned),
+    };
+  }, [items, day]);
   const revisit = older.length
     ? older[(Math.floor(Date.parse(day) / 86400000) + memoryIndex) % older.length]
     : undefined;
@@ -514,6 +584,7 @@ export function Today({
         >
           <Bell />
         </button>
+        {pin?.(item)}
         <button
           className="icon"
           title="View connections"
@@ -588,7 +659,14 @@ export function Today({
       {active && !browsing && (
         <>
           {error && <p role="alert">{error}</p>}
-          {insight && <Pattern items={items} now={now} explore={insight} />}
+          {insight && <Pattern items={items} now={now} explore={insight} allTasks={tasks} />}
+          {pinned.length > 0 && (
+            <section className="pinnedList">
+              <h2>Pinned for you</h2>
+              {pinned.slice(0, 5).map(row)}
+              {pinned.length > 5 && <small>Open Pinned in the sidebar to see all your pins.</small>}
+            </section>
+          )}
           {tasks.length > 0 && (
             <section className="tasks">
               <h2>Open tasks</h2>
@@ -646,17 +724,18 @@ export function Today({
               </button>
             </section>
           )}
-          <section>
-            <div className="recentHeading">
-              <h2>Recent</h2>
-              <button onClick={library}>
-                All items <ArrowUpRight />
-              </button>
-            </div>
-            {recent.map(row)}
-            {!items.length && <p>Nothing here yet</p>}
-            {!!items.length && !recent.length && <p>All your items are scheduled for review.</p>}
-          </section>
+          {(!items.length || recent.length > 0) && (
+            <section>
+              <div className="recentHeading">
+                <h2>Recent</h2>
+                <button onClick={library}>
+                  All items <ArrowUpRight />
+                </button>
+              </div>
+              {recent.map(row)}
+              {!items.length && <p>Nothing here yet</p>}
+            </section>
+          )}
         </>
       )}
     </section>

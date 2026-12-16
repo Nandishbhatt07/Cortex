@@ -1,9 +1,19 @@
-import { useEffect, useState } from "react";
-import { ArrowUpRight, Check, Link2, Trash2, History, Download, FileUp } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Maximize2,
+  Minimize2,
+  ArrowUpRight,
+  Check,
+  Link2,
+  Trash2,
+  History,
+  Download,
+  FileUp,
+} from "lucide-react";
 import { api, collection, Item, message, relatedTo } from "./library";
 import { VersionHistory } from "./documents";
 import { ItemLinks, Links } from "./graph";
-import { Modal } from "./shared";
+import { Modal, WordCount } from "./shared";
 
 type Props = {
   readOnly?: boolean;
@@ -42,8 +52,13 @@ export function Editor({
   const [history, setHistory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const dirty = JSON.stringify(draft) !== JSON.stringify(original);
-  const related = item ? relatedTo(item, items).slice(0, 4) : [];
+  const [focus, setFocus] = useState(false);
+  const dirty =
+    draft.title !== original.title ||
+    draft.body !== original.body ||
+    draft.link !== original.link ||
+    draft.tags !== original.tags;
+  const related = useMemo(() => (item ? relatedTo(item, items).slice(0, 4) : []), [item, items]);
   const requiredLink = bookmark && !item;
   const path = collection(space) + (item ? "/" + item.id : "");
   const discard = () => !busy && (!dirty || confirm("Discard unsaved changes?"));
@@ -82,8 +97,14 @@ export function Editor({
         return;
     } else {
       if (!draft.title.trim()) return setError("Enter a title.");
-      if (tags.length > 12 || tags.some((t) => t.length > 32))
+      if (requiredLink && !draft.link.trim()) {
+        setFocus(false);
+        return setError("Enter a URL for this bookmark.");
+      }
+      if (tags.length > 12 || tags.some((t) => t.length > 32)) {
+        setFocus(false);
         return setError("Use up to 12 tags of 32 characters each.");
+      }
     }
     setError("");
     setBusy(true);
@@ -108,6 +129,7 @@ export function Editor({
         commit(result);
       }
     } catch (err) {
+      setFocus(false);
       const reason = message(err);
       setError(
         reason === "Check the source_url field."
@@ -164,9 +186,11 @@ export function Editor({
               ? "Add bookmark"
               : "Add item"
       }
-      close={() => discard() && close()}
+      close={() => (focus ? setFocus(false) : discard() && close())}
     >
       <form
+        className={focus ? "writing focused" : "writing"}
+        onInvalidCapture={() => setFocus(false)}
         onSubmit={(e) => {
           e.preventDefault();
           void save();
@@ -179,7 +203,23 @@ export function Editor({
         }}
       >
         <fieldset disabled={busy}>
-          <label>
+          <div className="writerTools">
+            <WordCount text={draft.body} />
+            <button
+              type="button"
+              className="text"
+              aria-pressed={focus}
+              onClick={(e) => {
+                const area = e.currentTarget.form?.querySelector("textarea");
+                setFocus(!focus);
+                area?.focus();
+              }}
+            >
+              {focus ? <Minimize2 /> : <Maximize2 />}
+              {focus ? "Exit focus" : "Focus"}
+            </button>
+          </div>
+          <label className="titleField">
             Title
             <input
               required
@@ -212,7 +252,7 @@ export function Editor({
               <small>{requiredLink ? "Required" : "Optional · saves as a bookmark"}</small>
               <input
                 type="url"
-                required={requiredLink}
+                required={requiredLink && !focus}
                 placeholder="https://"
                 maxLength={2083}
                 {...field("link")}
@@ -235,7 +275,7 @@ export function Editor({
               {...field("body")}
             />
           </label>
-          <label>
+          <label className="tagField">
             Tags <small>Separate with commas</small>
             <input placeholder="research, graphs" {...field("tags")} />
           </label>

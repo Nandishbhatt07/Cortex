@@ -14,6 +14,8 @@ Open **Conversations** for saved private chats. Choose **General** for offline q
 
 ## Journal and availability
 
+[Writing, private pins and shortcuts](docs/windows-release.md#a-quieter-place-to-write) are available in version 0.18. See [the interface checks](docs/18-journal.md) for the local browser test and performance measurements.
+
 Open **Today** to browse by last edit date, revisit an older memory or resume a quick note after a refresh. The [Windows guide](docs/windows-release.md#day-to-day-operation) covers draft privacy and connectivity. The manual launcher runs on this computer while it is awake. No Windows sign-in task is installed.
 
 ## Private Windows release
@@ -26,7 +28,7 @@ From a clean, trusted build directory with a current frontend export, build and 
 
 ```powershell
 .\.venv\Scripts\python.exe package_windows.py
-.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.17.0-windows-x64.zip --sha256 <trusted-digest>
+.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.18.0-windows-x64.zip --sha256 <trusted-digest>
 ```
 
 ## Run locally

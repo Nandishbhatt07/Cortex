@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/inter";
 import "./style.css";
+import "./paper.css";
 
 export const metadata: Metadata = {
   title: "Cortex · Knowledge library",

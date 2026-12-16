@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Workspace, api, message } from "./library";
 import { Modal } from "./shared";
@@ -40,6 +40,7 @@ export function Conversation({
   close: () => void;
 }) {
   const base = "/api/workspaces/" + space.id + "/chats";
+  const [filter, setFilter] = useState("");
   const [threads, setThreads] = useState<Thread[]>([]);
   const [id, setId] = useState(0);
   const [mode, setMode] = useState<Mode>("notes");
@@ -71,6 +72,13 @@ export function Conversation({
     if (panel) panel.scrollTop = panel.scrollHeight;
   }, [turns, pending]);
 
+  const matches = useMemo(() => {
+    const term = filter.trim().toLocaleLowerCase();
+    return term ? threads.filter((t) => t.title.toLocaleLowerCase().includes(term)) : threads;
+  }, [filter, threads]);
+  const selected = threads.find((t) => t.id === id);
+  const choices = selected && !matches.includes(selected) ? [selected, ...matches] : matches;
+
   async function open(next?: Thread) {
     if (busy || (question.trim() && !confirm("Discard this unsent message?"))) return;
     setError("");
@@ -80,6 +88,7 @@ export function Conversation({
         ? await api<Turn[]>(base + "/" + next.id, "GET", undefined, controller.current?.signal)
         : [];
       setTurns(rows);
+      setFilter("");
       setId(next?.id ?? 0);
       setMode(next?.mode ?? mode);
       setQuestion("");
@@ -95,6 +104,7 @@ export function Conversation({
     setError("");
     try {
       await api(base + "/" + id, "DELETE", undefined, controller.current?.signal);
+      setFilter("");
       setThreads(threads.filter((t) => t.id !== id));
       setTurns([]);
       setId(0);
@@ -122,6 +132,7 @@ export function Conversation({
         threads.find((t) => t.id === thread) ?? { id: thread, mode, title: text.slice(0, 90) },
         ...threads.filter((t) => t.id !== thread),
       ]);
+      setFilter("");
       setId(thread);
       setTurns([...turns, turn]);
       setQuestion("");
@@ -145,6 +156,16 @@ export function Conversation({
       }}
     >
       <div className="conversation">
+        {threads.length > 4 && (
+          <input
+            type="search"
+            className="threadFilter"
+            placeholder="Filter conversations by title"
+            aria-label="Filter conversations"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        )}
         <div className="threadBar">
           <select
             aria-label="Conversation history"
@@ -153,7 +174,7 @@ export function Conversation({
             onChange={(e) => void open(threads.find((t) => t.id === Number(e.target.value)))}
           >
             <option value={0}>New conversation</option>
-            {threads.map((t) => (
+            {choices.map((t) => (
               <option key={t.id} value={t.id}>
                 {label[t.mode]} · {t.title}
               </option>
@@ -174,6 +195,7 @@ export function Conversation({
             </button>
           )}
         </div>
+        {filter.trim() && !matches.length && <small role="status">No matching titles</small>}
         <div className="chatPages" ref={scroll} role="log" aria-label="Messages">
           {!turns.length && !pending && (
             <div className="chatIntro">

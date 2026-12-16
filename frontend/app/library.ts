@@ -15,6 +15,7 @@ export type Item = Content & {
   id: number;
   workspace_id: number;
   updated_at: string;
+  pinned?: boolean;
   review_on?: string | null;
   filename?: string | null;
 };

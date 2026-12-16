@@ -1,11 +1,25 @@
 import { useEffect, useRef } from "react";
 import { LoaderCircle, X } from "lucide-react";
 
-export function Brand() {
+export function Brand({ onInk = false }: { onInk?: boolean } = {}) {
   return (
     <div className="brand">
-      <img alt="Cortex" src="/static/cortex.svg" width="158" height="32" />
+      <img
+        alt="Cortex"
+        src={onInk ? "/static/cortex-ink.svg" : "/static/cortex.svg"}
+        width="158"
+        height="32"
+      />
     </div>
+  );
+}
+
+export function WordCount({ text }: { text: string }) {
+  const count = text.match(/\S+/gu)?.length ?? 0;
+  return (
+    <small className="wordCount">
+      {count.toLocaleString()} {count === 1 ? "word" : "words"}
+    </small>
   );
 }
 
