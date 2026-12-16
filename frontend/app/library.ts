@@ -10,7 +10,12 @@ export function workspaceLabel(space: Workspace) {
     ? space.name
     : space.name + " · " + space.owner + " (" + space.role + ")";
 }
-export type Content = { title: string; body: string; source_url: string | null; tags: string[] };
+export type Content = {
+  title: string;
+  body: string;
+  source_url: string | null;
+  tags: string[];
+};
 export type Item = Content & {
   id: number;
   workspace_id: number;
@@ -19,9 +24,10 @@ export type Item = Content & {
   review_on?: string | null;
   filename?: string | null;
 };
+export type Summary = Omit<Item, "body">;
 export type View = "Library" | "Notes" | "Bookmarks" | "Documents" | "Connections";
 
-export function filterItems(items: Item[], view: View, tag: string) {
+export function filterItems(items: Summary[], view: View, tag: string) {
   return items.filter(
     (item) =>
       (view !== "Notes" || (!item.source_url && !item.filename)) &&
@@ -39,10 +45,13 @@ export function tagsOf(items: Item[]) {
   return [...counts].sort(([a, x], [b, y]) => y - x || a.localeCompare(b));
 }
 
-export function relatedTo(focus: Item, items: Item[]) {
+export function relatedTo(focus: Summary, items: Summary[]) {
   return items
     .filter((item) => item.workspace_id === focus.workspace_id && item.id !== focus.id)
-    .map((item) => ({ item, shared: item.tags.filter((t) => focus.tags.includes(t)) }))
+    .map((item) => ({
+      item,
+      shared: item.tags.filter((t) => focus.tags.includes(t)),
+    }))
     .filter((row) => row.shared.length > 0)
     .sort((a, b) => b.shared.length - a.shared.length);
 }

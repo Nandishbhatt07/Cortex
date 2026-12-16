@@ -1,4 +1,5 @@
 import "./browser.mjs";
+import { journal } from "./fixtures";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -10,6 +11,8 @@ import {
   writeDraft,
   clearDrafts,
 } from "../app/journal";
+import { useState } from "react";
+import { firstShelves } from "../app/browsing";
 import { QuickNote, Today, calendarDay } from "../app/today";
 
 const original = global.fetch;
@@ -35,7 +38,7 @@ test("the week crosses a year, uses local dates and skips future days", () => {
     <JournalDays
       today="2026-01-01"
       selected="2026-01-01"
-      items={[row]}
+      days={["2026-01-01"]}
       choose={(d) => dates.push(d)}
     />,
   );
@@ -47,26 +50,43 @@ test("the week crosses a year, uses local dates and skips future days", () => {
   assert.deepEqual(dates, ["2025-12-25"]);
 });
 
-test("past dates open a real note and returning preserves the pending thought", () => {
+test("past dates open a real note and returning preserves the pending thought", async () => {
   const opened: number[] = [];
   const yesterday = calendarDay(new Date(), -1);
-  render(
-    <Today
-      active
-      items={[{ ...row, updated_at: new Date(yesterday + "T12:00:00").toISOString() }]}
-      space={space}
-      open={(item) => opened.push(item.id)}
-      saved={() => {}}
-      graph={() => {}}
-      schedule={() => {}}
-      dirty={() => {}}
-      library={() => {}}
-    />,
-  );
+  global.fetch = async (url, init) => {
+    assert.equal(url, "/api/workspaces/23/browse");
+    assert.equal(JSON.parse(String(init?.body)).day, yesterday);
+    return Response.json({ items: [{ ...row, preview: row.body }], total: 1, next: null });
+  };
+  function Journal() {
+    const day = calendarDay(new Date());
+    const [past, choose] = useState("");
+    return (
+      <Today
+        active
+        info={journal([])}
+        day={day}
+        selectedDay={past || day}
+        choose={choose}
+        shelves={firstShelves}
+        setShelves={() => {}}
+        refreshing={false}
+        revision={0}
+        space={space}
+        open={(item) => opened.push(item.id)}
+        saved={() => {}}
+        graph={() => {}}
+        schedule={() => {}}
+        dirty={() => {}}
+        library={() => {}}
+      />
+    );
+  }
+  render(<Journal />);
   fireEvent.change(screen.getByLabelText("Quick note"), { target: { value: "Tomorrow" } });
   fireEvent.change(screen.getByLabelText("Go to date"), { target: { value: yesterday } });
   assert.ok(screen.getByText("Last edited on this day"));
-  fireEvent.click(screen.getByText("Original"));
+  fireEvent.click(await screen.findByText("Original"));
   assert.deepEqual(opened, [12]);
   fireEvent.click(screen.getByText("Back to today"));
   assert.ok(screen.getByDisplayValue("Tomorrow"));

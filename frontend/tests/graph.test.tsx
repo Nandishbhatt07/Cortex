@@ -1,4 +1,5 @@
 import "./browser.mjs";
+import { graphData } from "./fixtures";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -43,7 +44,8 @@ test("graph excludes missing items and endpoints from other workspaces", () => {
 test("a saved link gives the target a backlink and disappears when removed", async () => {
   const calls: string[] = [];
   global.fetch = async (url, init) => {
-    if (String(url).endsWith("/notes")) return Response.json([a, b, c]);
+    const data = graphData(String(url), [a, b, c]);
+    if (data) return data;
     if (String(url).endsWith("/links")) return Response.json([]);
     if (String(url).endsWith("/suggestions")) return Response.json({ items: [], indexing: false });
     calls.push(init?.method + " " + url);
@@ -61,7 +63,7 @@ test("a saved link gives the target a backlink and disappears when removed", asy
   await click("Close dialog");
   await click("Focus on Field notes");
   await click("Open Field notes");
-  const editor = within(screen.getByRole("dialog"));
+  const editor = within(await screen.findByRole("dialog"));
   assert.ok(await editor.findByText("Backlinks · 1"));
   fireEvent.click(editor.getByText(a.title));
   await click("Remove link to Field notes");
@@ -124,7 +126,8 @@ test("card shortcut focuses the selected item and a suggestion only saves on req
   const writes: string[] = [];
   global.fetch = async (url, init) => {
     const path = String(url);
-    if (path.endsWith("/notes")) return Response.json([a, b, c]);
+    const data = graphData(path, [a, b, c]);
+    if (data) return data;
     if (path.endsWith("/links")) return Response.json([]);
     if (path.endsWith("/2/suggestions"))
       return Response.json({ items: [{ id: 3, excerpt: "An example passage" }], indexing: false });
@@ -155,7 +158,8 @@ test("card shortcut focuses the selected item and a suggestion only saves on req
 
 test("viewer can review suggestions but cannot create links", async () => {
   global.fetch = async (url) => {
-    if (String(url).endsWith("/notes")) return Response.json([a, b, c]);
+    const data = graphData(String(url), [a, b, c]);
+    if (data) return data;
     if (String(url).endsWith("/links")) return Response.json([]);
     return Response.json({ items: [{ id: 2, excerpt: "Study field notes." }], indexing: false });
   };
@@ -174,7 +178,8 @@ test("changing focus cancels stale suggestions and a failed save keeps the sugge
   let old: AbortSignal | undefined;
   global.fetch = async (url, init) => {
     const path = String(url);
-    if (path.endsWith("/notes")) return Response.json([a, b, c]);
+    const data = graphData(path, [a, b, c]);
+    if (data) return data;
     if (path.endsWith("/links")) return Response.json([]);
     if (path.endsWith("/1/suggestions"))
       return new Promise((_, reject) => {

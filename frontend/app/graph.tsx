@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -12,11 +12,12 @@ import {
   Check,
   Unlink,
 } from "lucide-react";
-import { api, collection, Item, message, relatedTo } from "./library";
+import { useRead } from "./browsing";
+import { api, collection, Summary, message, relatedTo } from "./library";
 
 export type Edge = { source_id: number; target_id: number };
 
-export function useLinks(space: number, enabled: boolean) {
+export function useLinks(space: number, enabled: boolean, focus?: number) {
   const [edges, setEdges] = useState<Edge[]>([]);
   const [failure, setFailure] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -29,7 +30,13 @@ export function useLinks(space: number, enabled: boolean) {
     let active = true;
     setLoaded(false);
     setFailure("");
-    api<Edge[]>("/api/workspaces/" + space + "/links")
+    const controller = new AbortController();
+    api<Edge[]>(
+      "/api/workspaces/" + space + "/links" + (focus ? "?focus=" + focus : ""),
+      "GET",
+      undefined,
+      controller.signal,
+    )
       .then((rows) => {
         if (active) {
           setEdges(rows);
@@ -41,8 +48,9 @@ export function useLinks(space: number, enabled: boolean) {
       });
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [enabled, space, attempt]);
+  }, [enabled, space, attempt, focus]);
 
   async function change(source: number, target: number, add: boolean) {
     await api(collection(space) + "/" + source + "/links/" + target, add ? "PUT" : "DELETE");
@@ -51,11 +59,17 @@ export function useLinks(space: number, enabled: boolean) {
       return add ? [...rest, { source_id: source, target_id: target }] : rest;
     });
   }
-  return { edges, loaded, failure, change, retry: () => setAttempt((n) => n + 1) };
+  return {
+    edges,
+    loaded,
+    failure,
+    change,
+    retry: () => setAttempt((n) => n + 1),
+  };
 }
 export type Links = ReturnType<typeof useLinks>;
 
-export function neighbors(item: Item, items: Item[], edges: Edge[]) {
+export function neighbors(item: Summary, items: Summary[], edges: Edge[]) {
   const to = new Set<number>(),
     from = new Set<number>();
   for (const edge of edges) {
@@ -83,7 +97,7 @@ function Status({ links }: { links: Links }) {
   );
 }
 
-export function ItemLinks({
+export const ItemLinks = memo(function ItemLinks({
   readOnly = false,
   links,
   focus,
@@ -92,21 +106,43 @@ export function ItemLinks({
 }: {
   readOnly?: boolean;
   links: Links;
-  focus: Item;
-  items: Item[];
-  follow: (item: Item) => void;
+  focus: Summary;
+  items: Summary[];
+  follow: (item: Summary) => void;
 }) {
   const [selected, setSelected] = useState("");
+  const [filter, setFilter] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { outgoing, incoming, choices } = neighbors(focus, items, links.edges);
+  const [added, setAdded] = useState<Summary[]>([]);
+  const [term, setTerm] = useState("");
+  const { outgoing, incoming, choices } = useMemo(
+    () => neighbors(focus, [...items, ...added], links.edges),
+    [focus, items, added, links.edges],
+  );
+  const search = filter.trim();
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(search), 220);
+    return () => clearTimeout(timer);
+  }, [search]);
+  const matches = useRead<Summary[]>(
+    term && term === search ? "/api/workspaces/" + focus.workspace_id + "/targets" : "",
+    { focus: focus.id, term },
+    0,
+  );
+  const available = search ? (matches.data ?? []) : choices;
   if (!links.loaded) return <Status links={links} />;
   async function change(target: number, add: boolean) {
     setBusy(true);
     setError("");
     try {
+      const row = available.find((i) => i.id === target);
       await links.change(focus.id, target, add);
+      if (add && row && !items.some((i) => i.id === target) && !added.some((i) => i.id === target))
+        setAdded((current) => [...current, row]);
       setSelected("");
+      setTerm("");
+      setFilter("");
     } catch (e) {
       setError(message(e));
     } finally {
@@ -140,14 +176,41 @@ export function ItemLinks({
           {" "}
           {choices.length > 0 ? (
             <div className="linkPicker">
+              {(items.length > 80 || filter) && (
+                <input
+                  type="search"
+                  aria-label="Filter link targets"
+                  placeholder="Find title or #ID"
+                  maxLength={220}
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value);
+                    setSelected("");
+                  }}
+                />
+              )}
+              {matches.error && (
+                <button type="button" className="text" onClick={matches.retry}>
+                  Retry link search
+                </button>
+              )}
               <select
                 aria-label="Link to item"
                 value={selected}
                 disabled={busy}
                 onChange={(e) => setSelected(e.target.value)}
               >
-                <option value="">Choose an item to link…</option>
-                {choices.map((item) => (
+                <option value="">
+                  {search
+                    ? term !== search || matches.pending
+                      ? "Searching..."
+                      : available.length
+                        ? "Choose a match"
+                        : "No matches"
+                    : "Choose an item to link"}
+                  …
+                </option>
+                {available.slice(0, 80).map((item) => (
                   <option value={item.id} key={item.id}>
                     {item.title} · #{item.id}
                   </option>
@@ -179,9 +242,9 @@ export function ItemLinks({
       ))}
     </section>
   );
-}
+});
 
-function Kind({ item }: { item: Item }) {
+function Kind({ item }: { item: Summary }) {
   const Icon = item.filename ? FileUp : item.source_url ? Bookmark : FileText;
   return (
     <>
@@ -196,9 +259,9 @@ function Branch({
   incoming,
   visit,
 }: {
-  items: Item[];
+  items: Summary[];
   incoming: boolean;
-  visit: (item: Item) => void;
+  visit: (item: Summary) => void;
 }) {
   const label = incoming ? "Backlinks" : "Links to";
   return (
@@ -250,7 +313,10 @@ function Wires({ count, incoming }: { count: number; incoming: boolean }) {
   );
 }
 
-type Suggestions = { items: { id: number; excerpt: string }[]; indexing: boolean };
+type Suggestions = {
+  items: { id: number; excerpt: string }[];
+  indexing: boolean;
+};
 
 function Discover({
   focus,
@@ -259,10 +325,10 @@ function Discover({
   edit,
   readOnly,
 }: {
-  focus: Item;
-  items: Item[];
+  focus: Summary;
+  items: Summary[];
   links: Links;
-  edit: (item: Item) => void;
+  edit: (item: Summary) => void;
   readOnly: boolean;
 }) {
   const [byTag, setByTag] = useState(false);
@@ -275,7 +341,8 @@ function Discover({
   const { incoming, outgoing } = neighbors(focus, items, links.edges);
   const saved = outgoing.find((item) => item.id === savedId)?.title;
   const linked = new Set([...incoming, ...outgoing].map((item) => item.id));
-  const related = relatedTo(focus, items);
+  const [shown, setShown] = useState(40);
+  const related = useMemo(() => relatedTo(focus, items), [focus, items]);
   const available = new Map(
     items
       .filter((item) => item.id !== focus.id && !linked.has(item.id))
@@ -310,7 +377,7 @@ function Discover({
     };
   }, [path, attempt, links.edges]);
 
-  async function connect(item: Item) {
+  async function connect(item: Summary) {
     setLinkError("");
     setSavedId(undefined);
     setSaving(item.id);
@@ -354,7 +421,7 @@ function Discover({
       {byTag ? (
         <div className="suggestions">
           {related.length ? (
-            related.map(({ item, shared }) => (
+            related.slice(0, shown).map(({ item, shared }) => (
               <button key={item.id} onClick={() => edit(item)}>
                 {item.title}
                 <ArrowRight />
@@ -417,8 +484,22 @@ function Discover({
       ) : (
         <p>No new matches by meaning. Try shared tags or choose another item.</p>
       )}
+      {byTag && related.length > shown && (
+        <button className="text" onClick={() => setShown((n) => n + 40)}>
+          More related items
+        </button>
+      )}
     </section>
   );
+}
+
+function options(rows: Summary[], query: string, current?: Summary) {
+  const term = query.trim().toLowerCase();
+  const found = (
+    term ? rows.filter((i) => (i.title + " #" + i.id).toLowerCase().includes(term)) : rows
+  ).slice(0, 80);
+  if (current && !found.includes(current)) found.unshift(current);
+  return found;
 }
 
 export function Connections({
@@ -432,19 +513,20 @@ export function Connections({
 }: {
   readOnly?: boolean;
   start?: number;
-  rows: Item[];
-  all: Item[];
-  edit: (item: Item) => void;
+  rows: Summary[];
+  all: Summary[];
+  edit: (item: Summary) => void;
   links: Links;
   clear: () => void;
 }) {
   const [id, setId] = useState<number | undefined>(start);
+  const [filter, setFilter] = useState("");
   const visible = all.filter((n) => n.workspace_id === rows[0].workspace_id);
   const connected = new Set(links.edges.flatMap((e) => [e.source_id, e.target_id]));
   const fallback = rows.find((n) => connected.has(n.id)) ?? rows[0];
   const focus = rows.find((item) => item.id === id) ?? fallback;
   const { incoming, outgoing } = neighbors(focus, visible, links.edges);
-  function visit(item: Item) {
+  function visit(item: Summary) {
     if (!rows.some((n) => n.id === item.id)) clear();
     setId(item.id);
   }
@@ -457,10 +539,19 @@ export function Connections({
   return (
     <section className="connections">
       <div className="graphTools">
+        {rows.length > 80 && (
+          <input
+            type="search"
+            aria-label="Filter starting items"
+            placeholder="Find title or #ID"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        )}
         <label>
           Start from
           <select value={focus.id} onChange={(e) => setId(Number(e.target.value))}>
-            {rows.map((item) => (
+            {options(rows, filter, focus).map((item) => (
               <option value={item.id} key={item.id}>
                 {item.title} · #{item.id}
               </option>

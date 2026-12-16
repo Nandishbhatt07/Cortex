@@ -33,12 +33,13 @@ import {
   filterItems,
   Item,
   message,
-  tagsOf,
+  Summary,
   View,
   Workspace,
   workspaceLabel,
 } from "./library";
 import { useSearch, SearchTools, Pagination, Mode, Hit } from "./search";
+import { Overview, Preview, firstShelves, useLocalDay, usePages, useRead, zone } from "./browsing";
 import { draftKey, clearDrafts } from "./journal";
 import { Today } from "./today";
 import { Ask } from "./ask";
@@ -373,12 +374,6 @@ function CreateWorkspace({ close, done }: { close: () => void; done: (w: Workspa
   );
 }
 
-// Mutation responses may omit per-reader state.
-function keepPreferences(item: Item, rows: Item[]) {
-  const previous = rows.find((row) => row.id === item.id);
-  return previous ? { ...item, pinned: previous.pinned, review_on: previous.review_on } : item;
-}
-
 function LibraryView({
   storageKey,
   connection,
@@ -404,16 +399,13 @@ function LibraryView({
   );
   const [pinsOnly, setPinsOnly] = useState(false);
   const [pinBusy, setPinBusy] = useState<number>();
-  const [page, setPage] = useState(0);
-  const pageSize = 40;
+
   const [home, setHome] = useState(true);
   const [graphStart, setGraphStart] = useState<number>();
   const [chat, setChat] = useState<string>();
   const [asking, setAsking] = useState(false);
   const readOnly = space.role === "viewer";
-  const [items, setItems] = useState<Item[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+
   const [reload, setReload] = useState(0);
   const [view, setView] = useState<View>("Library");
   const [tag, setTag] = useState("");
@@ -426,32 +418,75 @@ function LibraryView({
   const refreshSearch = results.retry;
   const [compact, setCompact] = useState(true);
   const [editor, setEditor] = useState<Item | null | undefined>();
-  const graph = useLinks(space.id, view === "Connections" || !!editor);
+  const focus = view === "Connections" ? undefined : editor?.id;
+  const graph = useLinks(space.id, view === "Connections" || !!editor, focus);
   const [target, setTarget] = useState<Item | null | undefined>();
   const [background, setBackground] = useState<number>();
   const [notice, setNotice] = useState("");
   const search = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError("");
+  const today = home && !term && !tag && view === "Library";
+  const root = "/api/workspaces/" + space.id;
+  const day = useLocalDay();
+  const [shelves, setShelves] = useState(firstShelves);
+  const [past, setPast] = useState("");
+  const selected = today && past && past < day ? past : day;
+  const overview = useRead<Overview>(
+    root + "/overview",
+    { today: day, zone: zone(), selected, ...shelves },
+    reload,
+    true,
+  );
+  const info = overview.data;
+  const loading = !info && overview.pending;
+  const error = overview.error;
+  const kind =
+    view === "Notes"
+      ? "note"
+      : view === "Documents"
+        ? "document"
+        : view === "Bookmarks"
+          ? "bookmark"
+          : "all";
+  const pages = usePages(
+    !today && !term && view !== "Connections" ? root + "/browse" : "",
+    {
+      kind,
+      tag: tag || null,
+      sort: order,
+      pinned: pinsOnly,
+      limit: 40,
+    },
+    reload,
+  );
+  const catalog = useRead<Summary[]>(
+    view === "Connections" ? root + "/catalog" : focus ? root + "/catalog?focus=" + focus : "",
+    undefined,
+    reload,
+  );
+  const items = catalog.data ?? [];
+  const details = useRef<AbortController | null>(null);
+  function cancelOpen() {
+    details.current?.abort();
+    details.current = null;
+  }
+  useEffect(() => cancelOpen, []);
+  async function open(item: Pick<Item, "id">) {
+    cancelOpen();
     const controller = new AbortController();
-    api<Item[]>(collection(space.id), "GET", undefined, controller.signal)
-      .then((rows) => {
-        if (active) setItems(rows);
-      })
-      .catch((err) => {
-        if (active) setError(message(err));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [space.id, reload]);
+    details.current = controller;
+    try {
+      const full = await api<Item>(
+        collection(space.id) + "/" + item.id,
+        "GET",
+        undefined,
+        controller.signal,
+      );
+      if (!controller.signal.aborted) setEditor(full);
+    } catch (e) {
+      if (!controller.signal.aborted) setNotice(message(e));
+    }
+  }
 
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -476,17 +511,16 @@ function LibraryView({
     let timer: ReturnType<typeof setTimeout>;
     async function check() {
       try {
-        const job = await api<{ state: string; error: string; note_id: number }>(
-          "/api/workspaces/" + space.id + "/documents/" + background,
-        );
+        const job = await api<{
+          state: string;
+          error: string;
+          note_id: number;
+        }>("/api/workspaces/" + space.id + "/documents/" + background);
         if (!active) return;
         if (job.state === "ready") {
           const doc = await api<Item>(collection(space.id) + "/" + job.note_id);
           if (active) {
-            setItems((rows) => [
-              keepPreferences(doc, rows),
-              ...rows.filter((row) => row.id !== doc.id),
-            ]);
+            setReload((n) => n + 1);
             refreshSearch();
             setNotice("Document ready · " + doc.title);
             setBackground(undefined);
@@ -508,35 +542,36 @@ function LibraryView({
       clearTimeout(timer);
     };
   }, [background, space.id, refreshSearch]);
-  const { documents, links, tags, pins } = useMemo(
-    () => ({
-      documents: items.filter((i) => i.filename).length,
-      links: items.filter((i) => i.source_url).length,
-      tags: tagsOf(items),
-      pins: new Set(items.filter((i) => i.pinned).map((i) => i.id)),
-    }),
-    [items],
+  const documents = info?.documents ?? 0,
+    links = info?.bookmarks ?? 0,
+    tags = info?.tags ?? [],
+    total = info?.total ?? 0;
+  const [tagFilter, setTagFilter] = useState("");
+  const visibleTags = useMemo(
+    () => tags.filter(([t]) => t.includes(tagFilter.trim().toLowerCase())).slice(0, 50),
+    [tags, tagFilter],
   );
-  const filteredLocal = useMemo(() => {
-    if (home && !tag && view === "Library") return [];
+  const graphRows = useMemo(() => {
+    if (view !== "Connections") return [];
     const rows = filterItems(items, view, tag);
     if (order === "alpha") rows.sort((a, b) => a.title.localeCompare(b.title));
-    return pinsOnly ? rows.filter((i) => i.pinned) : rows;
-  }, [items, home, view, tag, order, pinsOnly]);
-  const filtered = term ? results.rows : filteredLocal;
-  const lastPage = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
-  const currentPage = Math.min(page, lastPage);
-  const visible = term
-    ? filtered
-    : filtered.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+    return rows;
+  }, [items, view, tag, order]);
+  const visible = term ? results.rows : (pages.data?.items ?? []);
+  const filtered = view === "Connections" && !term ? graphRows : visible;
+  const current = term ? results : view === "Connections" ? catalog : pages;
+  const count = term || view === "Connections" ? filtered.length : (pages.data?.total ?? 0);
 
-  async function togglePin(item: Item) {
+  async function togglePin(item: Summary) {
     if (pinBusy !== undefined) return;
     setPinBusy(item.id);
-    const pinned = !pins.has(item.id);
+    const pinned = !item.pinned;
     try {
-      await api(collection(space.id) + "/" + item.id + "/pin", "PUT", { pinned });
-      setItems((rows) => rows.map((row) => (row.id === item.id ? { ...row, pinned } : row)));
+      await api(collection(space.id) + "/" + item.id + "/pin", "PUT", {
+        pinned,
+      });
+      setReload((n) => n + 1);
+      refreshSearch();
     } catch (e) {
       setNotice(message(e));
     } finally {
@@ -544,15 +579,15 @@ function LibraryView({
     }
   }
 
-  function pinButton(item: Item) {
-    const pinned = pins.has(item.id);
+  function pinButton(item: Summary) {
+    const pinned = !!item.pinned;
     return (
       <button
         className="icon pin"
         aria-pressed={pinned}
         title={pinned ? "Unpin from Today" : "Pin to Today · only you"}
         aria-label={(pinned ? "Unpin " : "Pin ") + item.title}
-        disabled={pinBusy !== undefined}
+        disabled={pinBusy !== undefined || overview.pending || pages.pending}
         onClick={() => void togglePin(item)}
       >
         <Pin />
@@ -561,21 +596,22 @@ function LibraryView({
   }
 
   const filteredView = tag || term;
-  const today = home && !term && !tag && view === "Library";
-  function addQuick(item: Item) {
-    setItems((rows) => [keepPreferences(item, rows), ...rows.filter((n) => n.id !== item.id)]);
+  function addQuick() {
+    setReload((n) => n + 1);
     refreshSearch();
   }
   function select(next: View, name = "", reset = false) {
+    cancelOpen();
+    setPast("");
     setHome(false);
     setPinsOnly(false);
-    setPage(0);
+    pages.reset();
     setView(next);
     setTag(name);
     if (reset) setQuery("");
     hideMenu();
   }
-  function explore(item?: Item) {
+  function explore(item?: Summary) {
     setGraphStart(item?.id);
     select("Connections", "", true);
     window.scrollTo(0, 0);
@@ -615,7 +651,7 @@ function LibraryView({
                 }}
               >
                 <Pin />
-                Pinned<small>{pins.size}</small>
+                Pinned<small>{info?.pins ?? 0}</small>
               </button>
               {views.map(([name, Icon]) => (
                 <button
@@ -628,12 +664,12 @@ function LibraryView({
                   {name !== "Connections" && (
                     <small>
                       {name === "Library"
-                        ? items.length
+                        ? total
                         : name === "Bookmarks"
                           ? links
                           : name === "Documents"
                             ? documents
-                            : items.length - links - documents}
+                            : total - links - documents}
                     </small>
                   )}
                 </button>
@@ -641,7 +677,16 @@ function LibraryView({
             </nav>
             <h3>Tags</h3>
             <nav aria-label="Tags">
-              {tags.map(([name, count]) => (
+              {tags.length > 50 && (
+                <input
+                  type="search"
+                  aria-label="Find a tag"
+                  placeholder="Find a tag"
+                  value={tagFilter}
+                  onChange={(e) => setTagFilter(e.target.value)}
+                />
+              )}
+              {visibleTags.map(([name, count]) => (
                 <button
                   key={name}
                   aria-pressed={tag === name}
@@ -674,8 +719,10 @@ function LibraryView({
             value={query}
             onChange={(e) => {
               if (!term) setSearchOrder("relevance");
+              cancelOpen();
+              setPast("");
               setPinsOnly(false);
-              setPage(0);
+              pages.reset();
               setQuery(e.target.value);
             }}
           />
@@ -713,7 +760,10 @@ function LibraryView({
               className="primary"
               aria-label="Add item"
               disabled={loading || !!error}
-              onClick={() => setEditor(null)}
+              onClick={() => {
+                cancelOpen();
+                setEditor(null);
+              }}
             >
               <Plus />
               <span>Add item</span>
@@ -734,7 +784,7 @@ function LibraryView({
           space={space}
           close={() => setAsking(false)}
           saved={(item) => {
-            addQuick(item);
+            addQuick();
             setAsking(false);
             select("Library", "", true);
             setHome(true);
@@ -753,7 +803,7 @@ function LibraryView({
       )}
       {loading ? (
         <Loading label="Loading workspace" />
-      ) : error ? (
+      ) : !info ? (
         <div className="center">
           <p role="alert">{error}</p>
           <button className="outline" onClick={() => setReload(reload + 1)}>
@@ -762,23 +812,36 @@ function LibraryView({
         </div>
       ) : (
         <section className="content">
+          {error && (
+            <p role="alert">
+              {error}{" "}
+              <button className="text" onClick={overview.retry}>
+                Refresh journal
+              </button>
+            </p>
+          )}
           <Today
             pin={pinButton}
             insight={setChat}
             storageKey={storageKey}
             active={today}
-            items={items}
+            info={info}
+            day={day}
+            selectedDay={selected}
+            choose={setPast}
+            shelves={shelves}
+            setShelves={setShelves}
+            refreshing={overview.pending}
+            revision={reload}
             space={space}
-            open={setEditor}
+            open={open}
             graph={explore}
             dirty={(value) => {
               draft.current = value;
             }}
             library={() => select("Library", "", true)}
             saved={addQuick}
-            schedule={(id, day) =>
-              setItems((rows) => rows.map((i) => (i.id === id ? { ...i, review_on: day } : i)))
-            }
+            schedule={addQuick}
           />
           {!today && (
             <>
@@ -810,16 +873,22 @@ function LibraryView({
                           : view}
                 </h2>
                 {!term && tag && (
-                  <button className="chip" onClick={() => setTag("")}>
+                  <button
+                    className="chip"
+                    onClick={() => {
+                      pages.reset();
+                      setTag("");
+                    }}
+                  >
                     #{tag}
                     <X />
                   </button>
                 )}
-                {!results.pending && !results.error && (
+                {!current.pending && !current.error && (
                   <small role="status">
                     {term && (results.hasMore || results.offset > 0) && filtered.length
                       ? results.offset + 1 + "–" + (results.offset + filtered.length)
-                      : filtered.length}
+                      : count}
                   </small>
                 )}
                 <div className="actions">
@@ -827,7 +896,7 @@ function LibraryView({
                     value={term ? searchOrder : order}
                     aria-label="Sort items"
                     onChange={(e) => {
-                      setPage(0);
+                      pages.reset();
                       (term ? setSearchOrder : setOrder)(e.target.value);
                     }}
                   >
@@ -857,13 +926,13 @@ function LibraryView({
                   )}
                 </div>
               </div>
-              {results.pending ? (
-                <Loading label="Searching" />
-              ) : results.error ? (
+              {current.pending ? (
+                <Loading label={term ? "Searching" : "Loading items"} />
+              ) : current.error ? (
                 <div className="empty">
-                  <p role="alert">{results.error}</p>
-                  <button className="outline" onClick={results.retry}>
-                    Retry search
+                  <p role="alert">{current.error}</p>
+                  <button className="outline" onClick={current.retry}>
+                    {term ? "Retry search" : "Retry"}
                   </button>
                 </div>
               ) : filtered.length === 0 ? (
@@ -901,7 +970,13 @@ function LibraryView({
                       Import your first document
                     </button>
                   ) : (
-                    <button className="text" onClick={() => setEditor(null)}>
+                    <button
+                      className="text"
+                      onClick={() => {
+                        cancelOpen();
+                        setEditor(null);
+                      }}
+                    >
                       <Plus />
                       Add {view === "Bookmarks" ? "a bookmark" : "your first item"}
                     </button>
@@ -915,7 +990,7 @@ function LibraryView({
                   clear={() => select("Connections", "", true)}
                   rows={filtered}
                   all={items}
-                  edit={setEditor}
+                  edit={open}
                 />
               ) : (
                 <div className={compact ? "entries rows" : "entries grid"}>
@@ -930,7 +1005,7 @@ function LibraryView({
                     <Entry
                       key={item.id}
                       item={item}
-                      open={() => setEditor(item)}
+                      open={() => open(item)}
                       explore={() => explore(item)}
                       pin={pinButton(item)}
                       pick={(name) => select(view, name)}
@@ -944,33 +1019,37 @@ function LibraryView({
                   ))}
                 </div>
               )}
-              {!term && view !== "Connections" && lastPage > 0 && (
-                <div className="pagination">
-                  <button
-                    className="outline"
-                    disabled={!currentPage}
-                    onClick={() => {
-                      setPage(currentPage - 1);
-                      window.scrollTo(0, 0);
-                    }}
-                  >
-                    Previous
-                  </button>
-                  <span aria-live="polite">
-                    Page {currentPage + 1} of {lastPage + 1}
-                  </span>
-                  <button
-                    className="outline"
-                    disabled={currentPage === lastPage}
-                    onClick={() => {
-                      setPage(currentPage + 1);
-                      window.scrollTo(0, 0);
-                    }}
-                  >
-                    Next
-                  </button>
-                </div>
-              )}
+              {!term &&
+                view !== "Connections" &&
+                !current.error &&
+                !current.pending &&
+                (pages.index > 0 || !!pages.data?.next) && (
+                  <div className="pagination">
+                    <button
+                      className="outline"
+                      disabled={!pages.index}
+                      onClick={() => {
+                        pages.back();
+                        window.scrollTo(0, 0);
+                      }}
+                    >
+                      Previous
+                    </button>
+                    <span aria-live="polite">
+                      Page {pages.index + 1} · {count} items
+                    </span>
+                    <button
+                      className="outline"
+                      disabled={!pages.data?.next}
+                      onClick={() => {
+                        pages.forward();
+                        window.scrollTo(0, 0);
+                      }}
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               {term && !results.pending && !results.error && <Pagination result={results} />}
             </>
           )}
@@ -984,18 +1063,12 @@ function LibraryView({
             setTarget(undefined);
             if (pending) setBackground(pending);
             if (ready) {
-              setItems((rows) => [
-                keepPreferences(ready, rows),
-                ...rows.filter((row) => row.id !== ready.id),
-              ]);
+              addQuick();
               select("Documents", "", true);
             }
           }}
           open={(doc) => {
-            setItems((rows) => [
-              keepPreferences(doc, rows),
-              ...rows.filter((row) => row.id !== doc.id),
-            ]);
+            setReload((n) => n + 1);
             setTarget(undefined);
             select("Documents", "", true);
             setEditor(doc);
@@ -1006,14 +1079,28 @@ function LibraryView({
         <Editor
           readOnly={readOnly}
           key={editor?.id ?? "new"}
-          links={graph}
+          links={
+            catalog.error
+              ? {
+                  ...graph,
+                  failure: catalog.error,
+                  loaded: false,
+                  retry: catalog.retry,
+                }
+              : catalog.pending
+                ? { ...graph, loaded: false }
+                : graph
+          }
           item={editor}
           items={items}
           space={space.id}
           initialTag={tag}
           bookmark={view === "Bookmarks"}
-          close={() => setEditor(undefined)}
-          follow={setEditor}
+          close={() => {
+            cancelOpen();
+            setEditor(undefined);
+          }}
+          follow={open}
           replace={
             background
               ? undefined
@@ -1022,13 +1109,10 @@ function LibraryView({
                   setEditor(undefined);
                 }
           }
-          commit={(saved) => {
-            setItems((rows) => {
-              const rest = rows.filter((i) => i.id !== editor?.id);
-              return saved ? [keepPreferences(saved, rows), ...rest] : rest;
-            });
+          commit={() => {
+            cancelOpen();
             setEditor(undefined);
-            refreshSearch();
+            addQuick();
           }}
         />
       )}
@@ -1048,7 +1132,7 @@ function Entry({
   pin: React.ReactNode;
   match?: Hit["matched_by"];
   explore: () => void;
-  item: Item;
+  item: Preview | Item;
   excerpt?: string;
   open: () => void;
   pick: (tag: string) => void;
@@ -1087,7 +1171,13 @@ function Entry({
                     : "Keyword match"}
               </span>
             )}
-            {excerpt || (link ? new URL(link).hostname : item.body.slice(0, 360)) || "Empty note"}
+            {excerpt ||
+              (link
+                ? new URL(link).hostname
+                : "preview" in item
+                  ? item.preview
+                  : item.body.slice(0, 360)) ||
+              "Empty note"}
           </span>
         </span>
       </button>

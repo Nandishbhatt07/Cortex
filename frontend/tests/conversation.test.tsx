@@ -67,25 +67,10 @@ test("general model failures preserve the question", async () => {
 });
 
 test("personal pattern excludes older entries and suggests a comparison", () => {
-  const now = new Date(2026, 11, 15, 12);
-  const item = {
-    id: 1,
-    workspace_id: 17,
-    title: "Morning",
-    body: "",
-    source_url: null,
-    tags: ["practice"],
-    updated_at: now.toISOString(),
-  };
   let prompt = "";
   render(
     <Pattern
-      items={[
-        item,
-        { ...item, id: 2, title: "Evening" },
-        { ...item, id: 3, title: "Old", updated_at: new Date(2026, 11, 8, 12).toISOString() },
-      ]}
-      now={now}
+      pattern={{ entries: 2, tag: "practice", days: 1, pending: 0, names: ["Morning", "Evening"] }}
       explore={(text) => (prompt = text)}
     />,
   );

@@ -2,7 +2,7 @@
 
 This private, offline build contains the application, compiled frontend, CPython, PostgreSQL, database tools and three local models. It starts a fresh library. Keep the extracted folder in a private, writable location on a local NTFS drive. Reserve at least 8 GB for the archive, extraction and initial database. Allow additional space for notes and backups.
 
-1. Compare `Get-FileHash .\Cortex-0.18.0-windows-x64.zip` with the SHA-256 digest obtained from the trusted builder. A checksum alone does not authenticate the publisher.
+1. Compare `Get-FileHash .\Cortex-0.19.0-windows-x64.zip` with the SHA-256 digest obtained from the trusted builder. A checksum alone does not authenticate the publisher.
 2. Extract all files into a new short path, for example `D:\CortexApp`. Never extract over an existing library. The application is unsigned.
 3. Run **Start Cortex.cmd**. Wait for startup and open [Cortex](http://127.0.0.1:8030/). Check [readiness](http://127.0.0.1:8030/health/ready). Use a personal account for long-term work. The sample library expires.
 4. Stop the web server with Ctrl+C. PostgreSQL stays available. To shut it down from the extracted directory, run `.\.local\runtime\python\python.exe -E -s local_db.py stop`.
@@ -36,3 +36,9 @@ Use **Focus** on Today to expand a quick note. The editor also offers **Focus** 
 Select the pin beside a title to keep a note, document or bookmark close. Pins are private to your account even when someone else owns the workspace. Today shows up to five pinned items, with due reviews in their own section. Open **Pinned** for the full list. Removing a pin leaves the original item untouched.
 
 Use Ctrl+K to select the search field. Escape in the field clears the query. Browsing displays up to 40 items per page. Filters and ordering apply to the full collection before pagination. Search keeps its own server-side pagination. With five or more conversations, a title filter appears above the history menu.
+
+## Larger libraries
+
+The library requests 40 previews at a time. Use Next and Previous to move through the selected order, tag, type or pins. Opening an item loads the full text. If a shared note moves during browsing, choose the view again to see its latest position. Today shows ten tasks or reviews per page. Use the title or exact #ID filter to find an older link target. The full Connections view loads the graph's metadata on demand.
+
+Before upgrading a populated database, save and verify a backup. Startup builds indexes and extracts pending tasks from existing notes once. Allow time for this migration with writes paused. Keep using the original data folder to retain your library.

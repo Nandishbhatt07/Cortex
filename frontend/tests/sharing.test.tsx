@@ -1,4 +1,5 @@
 import "./browser.mjs";
+import { journal } from "./fixtures";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -70,8 +71,12 @@ test("recipient accepts an invitation and opens the shared workspace read-only",
         return Response.json({ workspace_id: 2 });
       case "/api/workspaces":
         return Response.json([owner, shared]);
-      case "/api/workspaces/2/notes":
-        return Response.json([doc]);
+      case "/api/workspaces/1/overview":
+        return Response.json(journal([]));
+      case "/api/workspaces/2/overview":
+        return Response.json(journal([doc]));
+      case "/api/workspaces/2/notes/7":
+        return Response.json(doc);
       case "/api/workspaces/2/notes/7/versions":
         return Response.json([{ ...doc, id: 42, title: "Old report" }]);
       case "/api/workspaces/2/notes/7/versions/42":
@@ -88,7 +93,7 @@ test("recipient accepts an invitation and opens the shared workspace read-only",
   assert.equal(screen.queryByText("Add item"), null);
   assert.equal(screen.queryByLabelText("Import document"), null);
   fireEvent.click(await screen.findByRole("button", { name: "Open Review this" }));
-  const reader = within(screen.getByRole("dialog"));
+  const reader = within(await screen.findByRole("dialog"));
   assert.equal(reader.getByRole("link").getAttribute("href"), "/api/workspaces/2/notes/7/file");
   await reader.findByText("Backlinks · 0");
   assert.equal(reader.queryByText("Save item"), null);
@@ -103,12 +108,20 @@ test("recipient accepts an invitation and opens the shared workspace read-only",
 test("revocation clears an open shared item when focus returns", async () => {
   global.fetch = async (url) =>
     Response.json(
-      url === "/api/workspaces" ? [owner] : url === "/api/workspaces/2/notes" ? [doc] : [],
+      url === "/api/workspaces"
+        ? [owner]
+        : url === "/api/workspaces/2/notes/7"
+          ? doc
+          : url === "/api/workspaces/2/overview"
+            ? journal([doc])
+            : String(url).endsWith("/overview")
+              ? journal([])
+              : [],
     );
   render(dashboard);
   fireEvent.change(screen.getByLabelText("Workspace"), { target: { value: "2" } });
   fireEvent.click(await screen.findByRole("button", { name: "Open Review this" }));
-  assert.ok(screen.getByRole("dialog"));
+  assert.ok(await screen.findByRole("dialog"));
   fireEvent.focus(window);
   await screen.findByText(/no longer have access/);
   assert.equal(screen.queryByRole("dialog"), null);

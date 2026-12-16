@@ -1228,3 +1228,19 @@ dialog:has(.writing) > .row:first-child h2 {
     }
   }
 }
+
+/* Search within large tag lists and link pickers without crowding the editor. */
+#navigation input[type="search"] {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  border: 1px solid #ffffff47;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+#navigation input[type="search"]::placeholder {color: #c8c2b9}
+.linkPicker:has(input), .graphTools:has(input) { flex-wrap: wrap }
+.linkPicker input, .graphTools input { width: 100%; min-width: 0; height: 40px }
+.linkPicker:has(input) select { flex: 1; min-width: 0 }
+.tasks > .pagination {display: flex; justify-content: space-between; align-items: center}
+.tasks > .pagination button {flex: none}

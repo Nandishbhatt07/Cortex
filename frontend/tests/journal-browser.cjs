@@ -68,6 +68,7 @@ const base = "http://127.0.0.1:8030";
     await btn("Exit focus").click();
     await hide();
     await btn(/^Pinned/).click();
+    await page.locator(".entries article").first().waitFor();
     assert.equal(await page.locator(".entries article").count(), 1);
     await btn("Unpin Graph traversal").click();
     await page.getByText("No pins yet").waitFor();

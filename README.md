@@ -12,6 +12,10 @@ For the checked local release, see [deployment and recovery](docs/10-local-relea
 
 Open **Conversations** for saved private chats. Choose **General** for offline questions or **My notes** for workspace answers with quotes. Review the [limits and account recovery instructions](docs/windows-release.md#conversations-and-recovery). Run `.\.venv\Scripts\python.exe check_conversations.py` against the running Windows server for a live check using a sample account.
 
+## Large libraries
+
+Cortex 0.19 loads 40 previews at a time, reads the full item on open and pages journal tasks and reviews. [Read the pagination contract, migration notes and 10,000-memory benchmark](docs/19-browsing.md). Integrations using GET `/notes` should follow the `X-Has-More` header and advance the offset or migrate to the cursor API.
+
 ## Journal and availability
 
 [Writing, private pins and shortcuts](docs/windows-release.md#a-quieter-place-to-write) are available in version 0.18. See [the interface checks](docs/18-journal.md) for the local browser test and performance measurements.
@@ -28,7 +32,7 @@ From a clean, trusted build directory with a current frontend export, build and 
 
 ```powershell
 .\.venv\Scripts\python.exe package_windows.py
-.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.18.0-windows-x64.zip --sha256 <trusted-digest>
+.\.venv\Scripts\python.exe verify_windows.py .local\releases\Cortex-0.19.0-windows-x64.zip --sha256 <trusted-digest>
 ```
 
 ## Run locally

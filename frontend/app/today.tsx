@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Maximize2,
@@ -12,8 +12,9 @@ import {
   ListTodo,
   Link2,
 } from "lucide-react";
-import { api, collection, Item, message, Workspace, tagsOf } from "./library";
+import { api, collection, Item, message, Workspace, Summary } from "./library";
 
+import { firstShelves, Overview, Task, usePages, zone } from "./browsing";
 import { Modal, WordCount } from "./shared";
 import { JournalDays, calendarDay, readDraft, writeDraft } from "./journal";
 export { calendarDay } from "./journal";
@@ -122,6 +123,23 @@ export function QuickNote({
       ];
     }),
   );
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const id of restored?.ids ?? []) {
+      if (items.some((i) => i.id === id)) continue;
+      api<Item>(collection(space.id) + "/" + id, "GET", undefined, controller.signal)
+        .then((row) => {
+          if (!controller.signal.aborted)
+            setSelected((current) =>
+              current.map((m) =>
+                m.note_id === id ? { ...m, title: row.title, quote: row.body.slice(0, 180) } : m,
+              ),
+            );
+        })
+        .catch(() => {}); // Preserve the unavailable source for retry or removal.
+    }
+    return () => controller.abort();
+  }, [restored, space.id]);
   useEffect(() => {
     if (!storageKey) return;
     const ok = writeDraft(storageKey, {
@@ -351,46 +369,18 @@ export function QuickNote({
   );
 }
 
-export function openTasks(items: Item[]) {
-  return items.flatMap((item) => {
-    if (item.filename || item.source_url) return [];
-    return Array.from(item.body.matchAll(/^[ \t]*[-*] \[ \][ \t]+(\S[^\r\n]*)/gm), (match) => ({
-      item,
-      offset: match.index! + match[0].indexOf("[ ]") + 1,
-      text: match[1].trim(),
-    }));
-  });
-}
-
 export function Pattern({
-  items,
-  now,
-  allTasks,
+  pattern,
   explore,
 }: {
-  items: Item[];
-  now: Date;
-  allTasks?: ReturnType<typeof openTasks>;
+  pattern: Overview["pattern"];
   explore: (text: string) => void;
 }) {
-  const start = calendarDay(now, -6);
-  const end = calendarDay(now);
-  const recent = items.filter((item) => {
-    const day = calendarDay(new Date(item.updated_at));
-    return day >= start && day <= end;
-  });
-  const [topic] = tagsOf(recent);
-  const group = topic && topic[1] >= 2 ? recent.filter((i) => i.tags.includes(topic[0])) : recent;
-  const groupIds = new Set(group.map((i) => i.id));
-  const tasks = allTasks ? allTasks.filter((t) => groupIds.has(t.item.id)) : openTasks(group);
-  if (group.length < 2 && !tasks.length) return null;
-  const days = new Set(group.map((i) => calendarDay(new Date(i.updated_at)))).size;
-  const tag = topic && topic[1] >= 2 ? " tagged #" + topic[0] : "";
-  const names = (tasks.length ? Array.from(new Set(tasks.map((t) => t.item))) : group)
-    .slice(0, 3)
-    .map((i) => "“" + i.title + "”")
-    .join(", ");
-  const question = tasks.length
+  const { entries, days, pending } = pattern;
+  if (entries < 2 && !pending) return null;
+  const tag = pattern.tag ? " tagged #" + pattern.tag : "";
+  const names = pattern.names.map((title) => "\u201c" + title + "\u201d").join(", ");
+  const question = pending
     ? "Looking at " +
       names +
       ", which open task should I tackle first and why? Check for deadlines and dependencies. Separate evidence from suggestions."
@@ -401,16 +391,14 @@ export function Pattern({
     <section className="pattern">
       <h3>In the last seven days</h3>
       <p>
-        {group.length} {group.length === 1 ? "entry" : "entries"}
-        {tag} {group.length === 1 ? "was" : "were"} edited
+        {entries} {entries === 1 ? "entry" : "entries"}
+        {tag} {entries === 1 ? "was" : "were"} edited
         {days > 1 ? " across " + days + " days" : ""}.{" "}
-        {tasks.length > 0 &&
-          (tasks.length === 1
-            ? "One task is still open."
-            : tasks.length + " tasks are still open.")}
+        {pending > 0 &&
+          (pending === 1 ? "One task is still open." : pending + " tasks are still open.")}
       </p>
       <button className="text" onClick={() => explore(question)}>
-        {tasks.length ? "Review priorities" : "Explore this pattern"}
+        {pending ? "Review priorities" : "Explore this pattern"}
         <ArrowUpRight />
       </button>
     </section>
@@ -418,17 +406,24 @@ export function Pattern({
 }
 
 type Props = {
-  pin?: (item: Item) => React.ReactNode;
+  pin?: (item: Summary) => React.ReactNode;
   insight?: (text: string) => void;
   storageKey?: string;
   active: boolean;
-  items: Item[];
+  info: Overview;
+  day: string;
+  selectedDay: string;
+  choose: (day: string) => void;
+  shelves: typeof firstShelves;
+  setShelves: React.Dispatch<React.SetStateAction<typeof firstShelves>>;
+  refreshing: boolean;
+  revision: number;
   space: Workspace;
-  open: (item: Item) => void;
-  graph: (item: Item) => void;
+  open: (item: Pick<Item, "id">) => void;
+  graph: (item: Summary) => void;
   saved: (item: Item) => void;
   library: () => void;
-  schedule: (id: number, day: string | null) => void;
+  schedule: () => void;
   dirty: (value: boolean) => void;
 };
 
@@ -437,7 +432,14 @@ export function Today({
   insight,
   storageKey,
   active,
-  items,
+  info,
+  day,
+  selectedDay,
+  choose,
+  shelves,
+  setShelves,
+  refreshing,
+  revision,
   space,
   open,
   graph,
@@ -446,7 +448,7 @@ export function Today({
   schedule,
   dirty,
 }: Props) {
-  const [now, setNow] = useState(() => new Date());
+  const now = new Date(day + "T12:00:00");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<number>();
@@ -455,39 +457,76 @@ export function Today({
     const timer = setTimeout(() => setLast(undefined), 4000);
     return () => clearTimeout(timer);
   }, [last]);
+  const browsing = active && selectedDay !== day;
+  const history = usePages(
+    browsing ? "/api/workspaces/" + space.id + "/browse" : "",
+    { day: selectedDay, zone: zone() },
+    revision,
+  );
+  const entries = history.data?.items ?? [];
+  const tasks = info.tasks;
+  const { items } = info;
+  const pinned = items.filter((i) => i.shelf === "pinned");
+  const recent = items.filter((i) => i.shelf === "recent");
+  const due = items.filter((i) => i.shelf === "due");
+  const later = items.filter((i) => i.shelf === "later");
+  const revisit = items.find((i) => i.shelf === "revisit");
   useEffect(() => {
-    if (!active) return;
-    const tick = () =>
-      setNow((current) => {
-        const next = new Date();
-        return calendarDay(current) === calendarDay(next) ? current : next;
-      });
-    tick();
-    const timer = setInterval(tick, 60000);
-    window.addEventListener("focus", tick);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("focus", tick);
-    };
-  }, [active]);
-  const day = calendarDay(now);
-  const [past, setPast] = useState("");
-  const selectedDay = active && past && past < day ? past : day;
-  const browsing = selectedDay !== day;
-  useEffect(() => {
-    if (!active) setPast("");
-  }, [active]);
-  const entries = browsing
-    ? items.filter((item) => calendarDay(new Date(item.updated_at)) === selectedDay)
-    : [];
-  const [memoryIndex, setMemoryIndex] = useState(0);
-  const tasks = useMemo(() => openTasks(items), [items]);
-  const [showAll, setShowAll] = useState(false);
-  async function finishTask(item: Item, offset: number) {
+    if (refreshing) return;
+    for (const key of ["tasks", "due", "later"] as const) {
+      const count =
+        key === "tasks" ? info.task_count : key === "due" ? info.due_count : info.later_count;
+      if (shelves[key] && shelves[key] >= count)
+        setShelves((s) => ({ ...s, [key]: Math.max(0, s[key] - 10) }));
+    }
+  }, [info, refreshing, shelves, setShelves]);
+
+  function pager(key: "tasks" | "due" | "later", count: number) {
+    if (count <= 10 && !shelves[key]) return null;
+    const offset = shelves[key];
+    const move = (step: number) => setShelves((s) => ({ ...s, [key]: offset + step }));
+    return (
+      <div className="pagination">
+        <button
+          type="button"
+          className="text"
+          disabled={refreshing || !offset}
+          onClick={() => move(-10)}
+        >
+          Previous
+        </button>
+        <small>
+          {offset + 1} - {Math.min(offset + 10, count)} of {count}
+        </small>
+        <button
+          type="button"
+          className="text"
+          disabled={refreshing || offset + 10 >= count}
+          onClick={() => move(10)}
+        >
+          Next
+        </button>
+      </div>
+    );
+  }
+  async function finishTask(task: Task) {
     setError("");
     setBusy(true);
     try {
-      const body = item.body.slice(0, offset) + "x" + item.body.slice(offset + 1);
+      const item = await api<Item>(collection(space.id) + "/" + task.note_id);
+      const parts = item.body.split(/(\r\n|\r|\n)/);
+      const line = (task.line_no - 1) * 2;
+      if (
+        new Date(item.updated_at).getTime() !== new Date(task.updated_at).getTime() ||
+        !/^[ \t]*[-*] \[ \][ \t]+\S/.test(parts[line] ?? "") ||
+        item.source_url ||
+        item.filename
+      ) {
+        schedule();
+        throw new Error("This task changed. Check the refreshed list before completing it.");
+      }
+      parts[line] = parts[line].replace("[ ]", "[x]");
+      const body = parts.join("");
       const title =
         item.title === item.body.split(/\r?\n/)[0] ? body.split(/\r?\n/)[0] : item.title;
       const row = await api<Item>(
@@ -495,7 +534,7 @@ export function Today({
         "PUT",
         { title, body, tags: item.tags, source_url: null },
         undefined,
-        item.updated_at,
+        task.updated_at,
       );
       saved({ ...row, review_on: item.review_on });
     } catch (e) {
@@ -504,30 +543,14 @@ export function Today({
       setBusy(false);
     }
   }
-  const { pinned, recent, older, due, later } = useMemo(() => {
-    const scheduled = items
-      .filter((i) => i.review_on)
-      .sort((a, b) => a.review_on!.localeCompare(b.review_on!));
-    const due = scheduled.filter((i) => i.review_on! <= day);
-    const free = items.filter((i) => !i.review_on && !i.pinned);
-    return {
-      pinned: items.filter((i) => i.pinned && (!i.review_on || i.review_on > day)),
-      recent: free.slice(0, 5),
-      older: free.slice(5).filter((i) => calendarDay(new Date(i.updated_at)) < day),
-      due,
-      later: scheduled.slice(due.length).filter((i) => !i.pinned),
-    };
-  }, [items, day]);
-  const revisit = older.length
-    ? older[(Math.floor(Date.parse(day) / 86400000) + memoryIndex) % older.length]
-    : undefined;
-
-  async function update(item: Item, value: string | null) {
+  async function update(item: Summary, value: string | null) {
     setBusy(true);
     setError("");
     try {
-      await api(collection(space.id) + "/" + item.id + "/review", "PUT", { review_on: value });
-      schedule(item.id, value);
+      await api(collection(space.id) + "/" + item.id + "/review", "PUT", {
+        review_on: value,
+      });
+      schedule();
     } catch (e) {
       setError(message(e));
     } finally {
@@ -535,13 +558,19 @@ export function Today({
     }
   }
 
-  function row(item: Item) {
+  function row(item: Summary) {
     const Icon = item.filename ? Files : item.source_url ? Bookmark : FileText;
     const date = new Date(item.updated_at);
     const time =
       calendarDay(date) === day
-        ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-        : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+        ? date.toLocaleTimeString(undefined, {
+            hour: "numeric",
+            minute: "2-digit",
+          })
+        : date.toLocaleDateString(undefined, {
+            month: "short",
+            day: "numeric",
+          });
     return (
       <div className="journalRow" key={item.id}>
         <button
@@ -600,12 +629,7 @@ export function Today({
   return (
     <section className="journal" hidden={!active}>
       {active && (
-        <JournalDays
-          today={day}
-          selected={selectedDay}
-          items={items}
-          choose={(value) => setPast(value === day ? "" : value)}
-        />
+        <JournalDays today={day} selected={selectedDay} days={info.activity} choose={choose} />
       )}
       {browsing && (
         <section className="pastEntries">
@@ -621,11 +645,11 @@ export function Today({
                 </time>
                 <span>
                   <strong>{item.title}</strong>
-                  {item.body !== item.title && (
+                  {item.preview !== item.title && (
                     <span>
-                      {item.body.startsWith(item.title + "\n")
-                        ? item.body.slice(item.title.length + 1, 320)
-                        : item.body.slice(0, 280)}
+                      {item.preview.startsWith(item.title + "\n")
+                        ? item.preview.slice(item.title.length + 1, 320)
+                        : item.preview.slice(0, 280)}
                     </span>
                   )}
                   {!!item.tags.length && (
@@ -635,8 +659,38 @@ export function Today({
               </button>
             </article>
           ))}
-          {!entries.length && <p>No current items were last edited on this date.</p>}
-          <button className="text" onClick={() => setPast("")}>
+          {history.pending ? (
+            <small role="status">Loading day...</small>
+          ) : history.error ? (
+            <p role="alert">
+              {history.error}{" "}
+              <button className="text" onClick={history.retry}>
+                Retry
+              </button>
+            </p>
+          ) : (
+            !entries.length && <p>No current items were last edited on this date.</p>
+          )}
+          {(history.index > 0 || history.data?.next) && (
+            <div className="pagination">
+              <button
+                className="text"
+                disabled={!history.index || history.pending}
+                onClick={history.back}
+              >
+                Previous
+              </button>
+              <span>Page {history.index + 1}</span>
+              <button
+                className="text"
+                disabled={!history.data?.next || history.pending}
+                onClick={history.forward}
+              >
+                Next
+              </button>
+            </div>
+          )}
+          <button className="text" onClick={() => choose("")}>
             Back to today
           </button>
         </section>
@@ -645,9 +699,8 @@ export function Today({
         <div hidden={browsing}>
           <QuickNote
             storageKey={storageKey}
-            items={items}
             space={space}
-            suggest={active && !browsing && items.length > 0}
+            suggest={active && !browsing && info.total > 0}
             dirty={dirty}
             saved={(item) => {
               setLast(item.id);
@@ -659,7 +712,7 @@ export function Today({
       {active && !browsing && (
         <>
           {error && <p role="alert">{error}</p>}
-          {insight && <Pattern items={items} now={now} explore={insight} allTasks={tasks} />}
+          {insight && <Pattern pattern={info.pattern} explore={insight} />}
           {pinned.length > 0 && (
             <section className="pinnedList">
               <h2>Pinned for you</h2>
@@ -670,37 +723,35 @@ export function Today({
           {tasks.length > 0 && (
             <section className="tasks">
               <h2>Open tasks</h2>
-              {tasks.slice(0, showAll ? tasks.length : 5).map(({ item, offset, text }) => (
-                <div key={item.id + "-" + offset}>
+              {tasks.map((task) => (
+                <div key={task.note_id + "-" + task.line_no}>
                   {space.role !== "viewer" && (
                     <input
                       type="checkbox"
                       checked={false}
-                      disabled={busy}
-                      aria-label={"Complete " + text}
-                      onChange={() => void finishTask(item, offset)}
+                      disabled={busy || refreshing}
+                      aria-label={"Complete " + task.label}
+                      onChange={() => void finishTask(task)}
                     />
                   )}
-                  <button onClick={() => open(item)}>{text}</button>
+                  <button onClick={() => open({ id: task.note_id })}>{task.label}</button>
                 </div>
               ))}
-              {tasks.length > 5 && (
-                <button className="text" onClick={() => setShowAll(!showAll)}>
-                  {showAll ? "Show fewer" : "All " + tasks.length + " tasks"}
-                </button>
-              )}
+              {pager("tasks", info.task_count)}
             </section>
           )}
           {due.length > 0 && (
             <section>
               <h2>For review</h2>
               {due.map(row)}
+              {pager("due", info.due_count)}
             </section>
           )}
           {later.length > 0 && (
             <details className="later">
-              <summary>Upcoming reviews · {later.length}</summary>
+              <summary>Upcoming reviews · {info.later_count}</summary>
               {later.map(row)}
+              {pager("later", info.later_count)}
             </details>
           )}
           {last && items.some((i) => i.id === last && i.review_on) && (
@@ -712,19 +763,28 @@ export function Today({
                 <h2>
                   <Undo2 /> From your library
                 </h2>
-                {older.length > 1 && (
-                  <button className="text" onClick={() => setMemoryIndex((i) => i + 1)}>
+                {info.older_count > 1 && (
+                  <button
+                    className="text"
+                    disabled={refreshing}
+                    onClick={() =>
+                      setShelves((s) => ({
+                        ...s,
+                        memory: (s.memory + 1) % info.older_count,
+                      }))
+                    }
+                  >
                     Another memory
                   </button>
                 )}
               </div>
               <button onClick={() => open(revisit)} aria-label={"Open " + revisit.title}>
                 <strong>{revisit.title}</strong>
-                {revisit.body !== revisit.title && <span>{revisit.body.slice(0, 230)}</span>}
+                {revisit.preview !== revisit.title && <span>{revisit.preview.slice(0, 230)}</span>}
               </button>
             </section>
           )}
-          {(!items.length || recent.length > 0) && (
+          {(!info.total || recent.length > 0) && (
             <section>
               <div className="recentHeading">
                 <h2>Recent</h2>
@@ -733,7 +793,7 @@ export function Today({
                 </button>
               </div>
               {recent.map(row)}
-              {!items.length && <p>Nothing here yet</p>}
+              {!info.total && <p>Nothing here yet</p>}
             </section>
           )}
         </>

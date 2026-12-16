@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, CalendarDays, RotateCw } from "lucide-react";
-import { api, Item, RequestError } from "./library";
+import { api, RequestError } from "./library";
 
 export function calendarDay(date: Date, offset = 0) {
   const d = new Date(date);
@@ -20,18 +20,15 @@ export function JournalDays({
   today,
   selected,
   choose,
-  items,
+  days,
 }: {
   today: string;
   selected: string;
   choose: (day: string) => void;
-  items: Item[];
+  days: string[];
 }) {
   const date = localDate(selected);
-  const activity = useMemo(
-    () => new Set(items.map((item) => calendarDay(new Date(item.updated_at)))),
-    [items],
-  );
+  const activity = new Set(days);
   const start = calendarDay(date, -((date.getDay() + 6) % 7));
   function shift(offset: number) {
     const next = calendarDay(date, offset);

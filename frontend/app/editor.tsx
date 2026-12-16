@@ -10,7 +10,7 @@ import {
   Download,
   FileUp,
 } from "lucide-react";
-import { api, collection, Item, message, relatedTo } from "./library";
+import { api, collection, Item, Summary, message, relatedTo } from "./library";
 import { VersionHistory } from "./documents";
 import { ItemLinks, Links } from "./graph";
 import { Modal, WordCount } from "./shared";
@@ -19,12 +19,12 @@ type Props = {
   readOnly?: boolean;
   links?: Links;
   space: number;
-  items: Item[];
+  items: Summary[];
   item: Item | null;
   initialTag: string;
   bookmark: boolean;
   close: () => void;
-  follow: (item: Item) => void;
+  follow: (item: Summary) => void;
   replace?: (item: Item) => void;
   commit: (saved: Item | null) => void;
 };

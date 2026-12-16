@@ -75,11 +75,13 @@ For a database cutover, pause writes first. Validate the restored database with 
 
 ## Rehearse failure and rollback
 
-Run `uv run --locked python rehearse.py` from the Windows portable setup with the PostgreSQL client binaries, MiniLM and Git history including `9bc7c50`. The drill creates an independent password-protected local cluster under `.local/`, uses two temporary databases and removes them on exit. It exercises refusal paths, restores a synthetic note and document, verifies history, file bytes, search and session exclusion, then runs the previous API in a separate Python interpreter. The current API must read an edit made by that older API.
+Run `uv run --locked python rehearse.py` from the Windows portable setup with the PostgreSQL client binaries, MiniLM and Git history including `3363d16`. The drill creates an independent password-protected local cluster under `.local/`, uses two temporary databases and removes them on exit. It exercises refusal paths, restores a synthetic note and document, verifies history, file bytes, search and session exclusion, then runs the previous API in a separate Python interpreter. The current API must read an edit made by that older API.
 
 The local drill produced a 37,525-byte archive in 0.227 seconds. Restore took 0.277 seconds. These timings cover a tiny synthetic archive and exclude provisioning and validation. This was an API compatibility check using the current Python dependencies. Container and frontend rollback remain untested.
 
 The 0.16.0 rehearsal restored synthetic data and ran the 0.15.0 API from commit 49fb668. The older API read and edited the restored note, and the current API read that edit. The test uses current Python dependencies for both API revisions. It does not replace validation of a previous binary on the target machine.
+
+For version 0.19.0, take a backup and pause writes while migration 010 builds the title and tag indexes and backfills open tasks. Roll the frontend and API back together if needed. Leave the trigger, projection and indexes installed. The 0.19.0 drill saved a 55,236-byte synthetic database in 0.378 seconds and restored it in 0.564 seconds. The 0.18.0 API at `3363d16` edited the restored note and 0.19.0 read that edit.
 
 The 0.18.0 rehearsal saved a 51,770-byte synthetic database in 0.403 seconds and restored it in 0.640 seconds. The previous API at `9bc7c50` edited a restored note, and 0.18.0 read the edit. Keep the additive pins table during rollback to 0.17.0. Older versions ignore pins.
 

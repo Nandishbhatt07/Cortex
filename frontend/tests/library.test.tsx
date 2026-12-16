@@ -1,4 +1,5 @@
 import "./browser.mjs";
+import { journal } from "./fixtures";
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -102,12 +103,12 @@ test("a stale workspace response cannot replace the active empty workspace", asy
       ? new Promise((resolve) => {
           resolveFirst = resolve;
         })
-      : Response.json([]);
+      : Response.json(journal([]));
   render(dashboard);
   assert.ok(screen.getByRole("status"));
   fireEvent.change(screen.getByLabelText("Workspace"), { target: { value: "2" } });
   await screen.findByText("Nothing here yet");
-  resolveFirst(Response.json([row]));
+  resolveFirst(Response.json(journal([row])));
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(screen.queryByText(row.title), null);
   assert.ok(screen.getByText("Nothing here yet"));
@@ -120,7 +121,7 @@ test("load errors offer a retry and the successful retry shows the collection", 
       first = false;
       throw new TypeError("offline");
     }
-    return Response.json([row]);
+    return Response.json(journal([row]));
   };
   render(dashboard);
   await screen.findByRole("alert");
@@ -131,7 +132,9 @@ test("load errors offer a retry and the successful retry shows the collection", 
 test("ranked results use the server's order and combine type, tag, sort and page", async () => {
   const calls: Record<string, unknown>[] = [];
   global.fetch = async (path, init) => {
-    if (String(path).endsWith("/notes")) return Response.json([row, link]);
+    if (String(path).endsWith("/overview")) return Response.json(journal([row, link]));
+    if (String(path).endsWith("/browse"))
+      return Response.json({ items: journal([row, link]).items, total: 2, next: null });
     assert.equal(path, "/api/workspaces/1/search");
     assert.equal(init?.method, "POST");
     const data = JSON.parse(String(init?.body));
@@ -166,7 +169,7 @@ test("ranked results use the server's order and combine type, tag, sort and page
   });
   fireEvent.click(screen.getByText("Clear search"));
   assert.equal(screen.queryByText("Found NetworkX"), null);
-  assert.ok(screen.getByText("Trees"));
+  assert.ok(await screen.findByText("Trees"));
 });
 
 test("failed search can retry and old responses cannot replace new results", async () => {
@@ -177,7 +180,7 @@ test("failed search can retry and old responses cannot replace new results", asy
   });
   let failed = false;
   global.fetch = async (path, init) => {
-    if (String(path).endsWith("/notes")) return Response.json([row, link]);
+    if (String(path).endsWith("/overview")) return Response.json(journal([row, link]));
     const { q } = JSON.parse(String(init?.body));
     if (q === "first")
       return new Promise((resolve) => {
@@ -271,7 +274,7 @@ test("closing an import while processing refreshes an active search when ready",
   let searches = 0;
   global.fetch = async (path, init) => {
     const url = String(path);
-    if (url.endsWith("/notes")) return Response.json([]);
+    if (url.endsWith("/overview")) return Response.json(journal([]));
     if (url.endsWith("/search")) {
       searches++;
       return Response.json({
@@ -306,7 +309,7 @@ test("closing an import while processing refreshes an active search when ready",
 test("switching search modes resets pagination and shows evidence for hybrid matches", async () => {
   const requests: Record<string, unknown>[] = [];
   global.fetch = async (path, init) => {
-    if (String(path).endsWith("/notes")) return Response.json([row, link]);
+    if (String(path).endsWith("/overview")) return Response.json(journal([row, link]));
     const data = JSON.parse(String(init?.body));
     requests.push(data);
     if (data.mode === "semantic") return Response.json({ hits: [], indexing: 1, has_more: false });
@@ -344,7 +347,7 @@ test("keeping a sample library updates the account and preserves the selected wo
       assert.equal(data.username, "reader");
       return Response.json({ id: 8, username: data.username, demo: false });
     }
-    return Response.json([row]);
+    return Response.json(journal([row]));
   };
   render(
     <Dashboard
@@ -362,7 +365,7 @@ test("keeping a sample library updates the account and preserves the selected wo
   assert.ok(screen.getByText("reader"));
   assert.ok(screen.getByText("Trees"));
   assert.equal(screen.queryByText("Keep this library"), null);
-  assert.deepEqual(calls, ["/api/workspaces/1/notes", "/api/auth/keep"]);
+  assert.deepEqual(calls, ["/api/workspaces/1/overview", "/api/auth/keep"]);
 });
 
 test("changing workspaces drops the answer and its follow-up context", async () => {
@@ -388,7 +391,7 @@ test("changing workspaces drops the answer and its follow-up context", async () 
             },
           ],
         })
-      : Response.json([]);
+      : Response.json(journal([]));
   render(dashboard);
   fireEvent.click(await screen.findByLabelText("Ask Cortex"));
   fireEvent.change(screen.getByLabelText("Question"), { target: { value: "Where?" } });
@@ -404,7 +407,8 @@ test("changing workspaces drops the answer and its follow-up context", async () 
 test("a quick note survives a failed save and retries with its original request ID", async () => {
   const posts: string[] = [];
   global.fetch = async (path, init) => {
-    if (String(path).endsWith("/notes")) return Response.json([]);
+    if (String(path).endsWith("/overview"))
+      return Response.json(journal(posts.length > 1 ? [row] : []));
     assert.equal(path, "/api/workspaces/1/quick");
     posts.push(String(init?.body));
     if (posts.length === 1) throw new Error("offline");
@@ -426,15 +430,16 @@ test("a quick note survives a failed save and retries with its original request 
 test("review completion leaves the original note in recent items", async () => {
   const calls: string[] = [];
   global.fetch = async (path, init) => {
-    if (String(path).endsWith("/notes"))
-      return Response.json([{ ...row, review_on: "2020-01-01" }]);
+    if (String(path).endsWith("/overview"))
+      return Response.json(journal([{ ...row, review_on: calls.length ? null : "2020-01-01" }]));
     calls.push(String(path) + " " + init?.body);
     return Response.json({ review_on: null });
   };
   render(dashboard);
   fireEvent.click(await screen.findByRole("button", { name: "Finish review of Trees" }));
   await new Promise((resolve) => setImmediate(resolve));
-  await waitFor(() => assert.ok(!screen.queryByText("For review")));
+  await screen.findByText("Recent");
+  assert.equal(screen.queryByText("For review"), null);
   assert.ok(screen.getByText("Trees"));
   assert.deepEqual(calls, ['/api/workspaces/1/notes/10/review {"review_on":null}']);
 });
@@ -442,7 +447,10 @@ test("review completion leaves the original note in recent items", async () => {
 test("a topic becomes an editable linked note only on explicit save", async () => {
   const calls: unknown[] = [];
   global.fetch = async (path, init) => {
-    if (String(path).endsWith("/notes")) return Response.json([row]);
+    if (String(path).endsWith("/overview"))
+      return Response.json(
+        journal(calls.length === 2 ? [{ ...row, title: "Try a tree traversal" }] : [row]),
+      );
     const data = JSON.parse(String(init?.body));
     calls.push(data);
     if (String(path).endsWith("/ask"))
@@ -476,9 +484,12 @@ test("a topic becomes an editable linked note only on explicit save", async () =
   assert.equal(calls.length, 2);
 });
 test("writing surfaces earlier notes and only checked sources are linked on save", async () => {
-  const writes: { sources: number[] }[] = [];
+  const writes: { sources: number[]; text: string }[] = [];
   global.fetch = async (path, init) => {
-    if (String(path).endsWith("/notes")) return Response.json([row, link]);
+    if (String(path).endsWith("/overview"))
+      return Response.json(
+        journal(writes.length ? [{ ...row, title: writes[0].text }] : [row, link]),
+      );
     const data = JSON.parse(String(init?.body));
     if (String(path).endsWith("/ask"))
       return Response.json({
@@ -514,7 +525,11 @@ test("finishing a task changes only its own line and keeps concurrent edits safe
   const body = "Sprint\n- [ ] Test backups\n- [ ] Review logs";
   let calls = 0;
   global.fetch = async (path, init) => {
-    if (String(path).endsWith("/notes")) return Response.json([{ ...row, body }]);
+    if (String(path).endsWith("/overview"))
+      return Response.json(
+        journal([{ ...row, body: calls === 2 ? body.replace("[ ] Review", "[x] Review") : body }]),
+      );
+    if (init?.method === "GET") return Response.json({ ...row, body });
     calls++;
     assert.equal(init?.method, "PUT");
     assert.equal(new Headers(init.headers).get("X-Cortex-Revision"), row.updated_at);
