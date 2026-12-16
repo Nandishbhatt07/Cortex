@@ -14,7 +14,11 @@ edge = item + "/links/{target_id}"
 
 
 @router.get("/{workspace_id}/links")
-def list_links(space: Space, db: DB):
+def list_links(space: Space, db: DB, focus: Identifier | None = None):
+    if focus is not None:
+        return db.execute("""SELECT source_id,target_id FROM item_links
+                             WHERE workspace_id=%s AND (source_id=%s OR target_id=%s)
+                             ORDER BY source_id,target_id""", (space,focus,focus)).fetchall()
     return db.execute("""SELECT source_id, target_id FROM item_links
                          WHERE workspace_id=%s ORDER BY source_id, target_id""",
                       (space,)).fetchall()

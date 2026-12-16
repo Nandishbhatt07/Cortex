@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent
 LOCAL = ROOT / ".local"
 RUNTIME = LOCAL / "runtime"
 PG = ".local/node_modules/@embedded-postgres/windows-x64"
-MODULES = """answer_model answers api auth backup conversations database documents embeddings
+MODULES = """answer_model answers api auth backup browsing conversations database documents embeddings
 extract_document links local_db memory model_files models notes operations
 permissions reason_model reflection search sharing start_cortex worker""".split()
 

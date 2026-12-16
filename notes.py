@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Header, HTTPException, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 from pydantic import AwareDatetime
 
 from memory import ListedNote
@@ -38,13 +38,18 @@ item = collection + "/{note_id}"
 
 
 @router.get(collection, response_model_exclude_unset=True)
-def list_notes(space: Space, db: DB, user: User) -> list[ListedNote]:
+def list_notes(space: Space, db: DB, user: User, response: Response,
+               limit: int = Query(40, ge=1, le=100),
+               offset: int = Query(0, ge=0, le=1_000_000)) -> list[ListedNote]:
     rows = db.execute("""SELECT i.*,r.review_on,p.note_id IS NOT NULL AS pinned
                          FROM library_items i
                          LEFT JOIN pins p ON p.note_id=i.id AND p.account_id=%s
                          LEFT JOIN reviews r ON r.note_id=i.id AND r.account_id=%s
-                         WHERE i.workspace_id=%s ORDER BY i.updated_at DESC, i.id DESC""",
-                      (user["id"], user["id"], space)).fetchall()
+                         WHERE i.workspace_id=%s ORDER BY i.updated_at DESC, i.id DESC
+                         LIMIT %s OFFSET %s""",
+                      (user["id"], user["id"], space, limit+1, offset)).fetchall()
+    response.headers["X-Has-More"] = "true" if len(rows) > limit else "false"
+    rows = rows[:limit]
     for row in rows:
         if not row["pinned"]:
             del row["pinned"]

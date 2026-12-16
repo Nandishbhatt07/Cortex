@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 import answer_model
 import answers
 import auth
+import browsing
 import conversations
 import documents
 import embeddings
@@ -77,7 +78,7 @@ def create_app(url=None, *, run_worker=False):
             stop.set()
             await asyncio.gather(*(asyncio.to_thread(thread.join, 30) for thread in threads))
 
-    app = FastAPI(title="Cortex", version="0.18.0", lifespan=lifespan)
+    app = FastAPI(title="Cortex", version="0.19.0", lifespan=lifespan)
     html, policy = browser_page()
     if (EXPORT / "_next").is_dir():
         app.mount("/_next", StaticFiles(directory=EXPORT / "_next"), name="next")
@@ -102,6 +103,7 @@ def create_app(url=None, *, run_worker=False):
 
     app.add_middleware(operations.RequestTimings)
     app.include_router(operations.router)
+    app.include_router(browsing.router)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):

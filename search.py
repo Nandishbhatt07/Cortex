@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 import embeddings
-from auth import DB
+from auth import DB, User
 from models import Input, Note
 from permissions import Space
 
@@ -34,6 +34,7 @@ class SearchInput(Input):
 
 
 class Hit(Note):
+    pinned: bool = False
     score: float
     excerpt: str
     matched_by: Literal["keyword", "semantic", "both"] = "keyword"
@@ -167,13 +168,23 @@ def ranked_statement(space, data, vector, native, *, include_similarity=False, n
 
 
 @router.post("/{workspace_id}/search", response_model_exclude_unset=True)
-def search(data: SearchInput, space: Space, db: DB) -> Results:
+def search(data: SearchInput, space: Space, db: DB, user: User) -> Results:
     if data.mode == "keyword":
         rows = db.execute(*statement(space, data)).fetchall()
-        return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit)
-
-    rows, pending = ranked_rows(space, data, db)
-    return Results(hits=rows[:data.limit], has_more=len(rows) > data.limit, indexing=pending)
+        pending = 0
+    else:
+        rows, pending = ranked_rows(space, data, db)
+    hits = rows[:data.limit]
+    if hits:
+        pins = {p["note_id"] for p in db.execute(
+            "SELECT note_id FROM pins WHERE account_id=%s AND note_id=ANY(%s)",
+            (user["id"], [r["id"] for r in hits]))}
+        for row in hits:
+            if row["id"] in pins:
+                row["pinned"] = True
+    if data.mode == "keyword":
+        return Results(hits=hits, has_more=len(rows) > data.limit)
+    return Results(hits=hits, has_more=len(rows) > data.limit, indexing=pending)
 
 
 def ranked_rows(space, data, db, *, include_similarity=False, note_id=None):
