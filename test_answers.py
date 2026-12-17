@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 import answer_model
 import embeddings
 import worker
+from answers import count_as_written, extract
 from model_files import ANSWER_ROOT, ANSWER_FILES
 from test_retrieval import MODEL_READY, RetrievalCase
 
@@ -21,6 +22,30 @@ class AnswerTests(RetrievalCase):
     def open(self, citation, client=None, base=None):
         path = (base or self.base) + f"/notes/{citation['note_id']}/evidence"
         return (client or self.client).get(path, params={k: citation[k] for k in ("at", "fingerprint")})
+
+    def test_count_keeps_the_spelling_and_case_of_the_passage(self):
+        body = "Seven samples were collected."
+        with patch("answer_model.generate", side_effect=["yes", "7"]):
+            answer = extract("How many samples were collected?", "Results", body, float("inf"))
+        self.assertEqual(answer, "Seven")
+        self.assertIn(answer, body)
+
+    def test_normalized_counts_reject_ambiguous_or_unrelated_evidence(self):
+        question = "How many books were delivered?"
+        for candidate, passage in [
+            ("4", "Five books arrived."),
+            ("4", "Four boxes of books arrived."),
+            ("4", "Four books shipped. Two books arrived."),
+            ("4", "Twenty-four books arrived."),
+            ("4", "Four hundred books arrived."),
+            ("4", "Four bookshelves arrived."),
+            ("4.5", "Four books arrived."),
+            ("04", "Four books arrived."),
+            ("20", "Twenty books arrived."),
+        ]:
+            with self.subTest(candidate=candidate, passage=passage):
+                self.assertIsNone(count_as_written(question, candidate, passage))
+        self.assertIsNone(count_as_written("Who delivered books?", "4", "Four books."))
 
     def fixed_index(self):
         # Exercise the real ranking SQL and access checks without requiring model files.
@@ -291,6 +316,8 @@ class AnswerTests(RetrievalCase):
         second = "How many questions should I collect for the retrieval experiment?"
         result = self.ask(first + "\n" + second).json()
         self.assertEqual([s["question"] for s in result["sections"]], [first, second])
+        for section in result["sections"]:
+            self.assertTrue(section["findings"], section)
         leads = [s["findings"][0] for s in result["sections"]]
         self.assertEqual([f["answer"] for f in leads], ["one question", "ten"])
         self.assertEqual([f["citation"]["title"] for f in leads],

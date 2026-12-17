@@ -154,13 +154,37 @@ def suspicious(value):
     return DIRECTIVE.search(" ".join(text.split())) is not None
 
 
+COUNT_WORDS = (
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+    "fourteen fifteen sixteen seventeen eighteen nineteen"
+).split()
+
+
+def count_as_written(question, candidate, passage):
+    """A model can turn a written count into digits. Cite only an unambiguous source span."""
+    unit = re.match(r"how many\s+(\w+)\b", question, re.IGNORECASE)
+    if not unit or not re.fullmatch(r"1?[0-9]", candidate):
+        return None
+    # Avoid partial numbers (twenty-one, one hundred) and competing quantities.
+    numbers = re.findall(
+        r"\b(?:" + "|".join(COUNT_WORDS) +
+        r"|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|\d+)\b",
+        passage, re.IGNORECASE,
+    )
+    if len(numbers) != 1 or numbers[0].casefold() != COUNT_WORDS[int(candidate)]:
+        return None
+    match = re.search(r"(?<![\w-])" + numbers[0] + r"\s+" + re.escape(unit[1]) + r"\b",
+                      passage, re.IGNORECASE)
+    return numbers[0] if match else None
+
+
 def extract(question, title, passage, deadline):
     # Quick captures derive their title from the body. Repeating that sentence
     # in the prompt can change the answerability verdict.
     context = passage if passage.startswith(title.removesuffix("…")) else f"{title}. {passage}"
     verdict = answer_model.generate(
         f"Context: {context}\nQuestion: {question}\n"
-        "Is this question answerable from the context? Answer yes or no.", deadline)
+        "Is this question answerable from the passage? Answer yes or no.", deadline)
     if verdict.lower().strip(". ") != "yes":
         return None
     candidate = answer_model.generate(
@@ -172,7 +196,7 @@ def extract(question, title, passage, deadline):
         return None
     # Emit the original spelling. Never accept substrings like "ten" in "often".
     match = re.search(r"(?<!\w)" + re.escape(span) + r"(?!\w)", passage, re.IGNORECASE)
-    return match.group() if match else None
+    return match.group() if match else count_as_written(question, span, passage)
 
 
 def focused_paragraph(question, title, passage):
