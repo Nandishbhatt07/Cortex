@@ -1,5 +1,8 @@
 name: Cortex tests
-on: [push, pull_request]
+on:
+  push:
+    tags-ignore: ['demo-*']
+  pull_request:
 permissions:
   contents: read
 jobs:

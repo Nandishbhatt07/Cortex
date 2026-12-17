@@ -21,3 +21,15 @@ frontend/next-env.d.ts
 *.log
 Cortex-*-windows-*.zip
 Cortex-*-windows-*.zip.sha256
+
+# Local mentoring, recordings, model weights and database copies
+/AGENTS.md
+/docs/demo/*.mp4
+*.gguf
+*.onnx
+*.safetensors
+*.sqlite
+*.sqlite3
+*.bundle
+*.pem
+*.key

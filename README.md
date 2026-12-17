@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nandishbhatt07/Cortex/releases/download/demo-0.19.0/Cortex-GitHub-compact.mp4">Watch the 3-minute demo</a> ·
+  <a href="https://github.com/Nandishbhatt07/Cortex/releases/download/demo-0.19.0/Cortex-GitHub-compact.mp4">Download the 3-minute demo (MP4, 9 MB)</a> ·
   <a href="#run-locally">Run locally</a> ·
   <a href="docs/engineering-guide.md">How it works</a> ·
   <a href="#measurements">Benchmarks</a> ·
@@ -21,7 +21,7 @@
 
 **Cortex 0.19.0** is a personal knowledge manager for a trusted local machine. It combines a daily journal, document library, connected notes and an optional local AI assistant. The Windows build runs on loopback. Cloud hosting and public deployment are still open work.
 
-## Try the demo
+## Watch Cortex in use
 
 **Would you study at 7 AM or 8 PM?** In the [recorded browser session](https://github.com/Nandishbhatt07/Cortex/releases/download/demo-0.19.0/Cortex-GitHub-compact.mp4), a new user records two practice sessions in one workspace and Friday’s availability in another. Cortex recommends the morning slot, links both sources and lets the user turn the decision into a task.
 
@@ -64,6 +64,8 @@ Next.js exports the browser app. FastAPI serves it and the API from one origin. 
 **Fresh checkout** · Use Python 3.13, [uv](https://docs.astral.sh/uv/), Node.js 22 and npm. These PowerShell commands use Docker Compose for PostgreSQL 17. For the native Windows database, follow the [portable setup](docs/setup.md#portable-postgresql-on-windows) instead of creating a Docker `.env`. Both options use port 55432.
 
 ```powershell
+git clone https://github.com/Nandishbhatt07/Cortex.git
+Set-Location Cortex
 uv sync --locked
 if (Test-Path .env) {
     throw "Keep the existing database configuration. See docs/setup.md."
@@ -104,6 +106,8 @@ These are separate local experiments. In the small retrieval set, hybrid tied se
 
 ## Tests
 
+[![Cortex tests](https://github.com/Nandishbhatt07/Cortex/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Nandishbhatt07/Cortex/actions/workflows/tests.yml)
+
 Run from the repository root with a development database and the frontend build in place. The database tests use disposable schemas. Some model-specific tests require the optional downloads.
 
 ```powershell
@@ -121,4 +125,4 @@ The [GitHub Actions workflow](.github/workflows/tests.yml) defines frontend chec
 - Keep Cortex on `127.0.0.1`. Anyone with filesystem or database access may read library content, original documents, conversations and backups.
 - Model inference runs locally after setup. Reflect selects **up to 12 items**. It can miss relevant material or draw a wrong conclusion. Check the cited text.
 - Keep `.env`, `.local/`, models, database dumps and installation archives outside Git. Use [backup and recovery instructions](docs/10-local-release.md) before a migration.
-- [Container release files](compose.release.yaml) target a separate loopback installation. Public hosting, remote CI results and production-scale load validation remain unverified.
+- [Container release files](compose.release.yaml) target a separate loopback installation. Check the [latest CI run](https://github.com/Nandishbhatt07/Cortex/actions/workflows/tests.yml) for build and recovery results. Public hosting and production-scale load validation remain open.

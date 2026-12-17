@@ -1,6 +1,6 @@
 # Cortex in three minutes
 
-[Watch the browser walkthrough](https://github.com/Nandishbhatt07/Cortex/releases/download/demo-0.19.0/Cortex-GitHub-compact.mp4)
+[Download the browser walkthrough (MP4, 9 MB)](https://github.com/Nandishbhatt07/Cortex/releases/download/demo-0.19.0/Cortex-GitHub-compact.mp4)
 
 Can a practice log and a calendar entry help someone choose when to study? This walkthrough starts with a new account and an empty library. Cortex uses two notes from different workspaces to suggest a time for interview prep. The user opens the citations, saves a task, and links the plan back to the practice log.
 
