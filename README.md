@@ -21,7 +21,9 @@
 
 **Cortex 0.19.0** is a personal knowledge manager for a trusted local machine. It combines a daily journal, document library, connected notes and an optional local AI assistant. The Windows build runs on loopback. Cloud hosting and public deployment are still open work.
 
-## Watch Cortex in use
+## Try the demo
+
+[Run the example locally](docs/demo/README.md#repeat-the-experiment) or [explore the built-in sample library](docs/demo/README.md#explore-the-built-in-sample-library).
 
 **Would you study at 7 AM or 8 PM?** In the [recorded browser session](https://github.com/Nandishbhatt07/Cortex/releases/download/demo-0.19.0/Cortex-GitHub-compact.mp4), a new user records two practice sessions in one workspace and Friday’s availability in another. Cortex recommends the morning slot, links both sources and lets the user turn the decision into a task.
 
