@@ -163,28 +163,42 @@ COUNT_WORDS = (
 def count_as_written(question, candidate, passage):
     """A model can turn a written count into digits. Cite only an unambiguous source span."""
     unit = re.match(r"how many\s+(\w+)\b", question, re.IGNORECASE)
-    if not unit or not re.fullmatch(r"1?[0-9]", candidate):
+    if not unit:
         return None
-    # Avoid partial numbers (twenty-one, one hundred) and competing quantities.
+    noun = re.escape(unit[1])
+    proposed = re.fullmatch(r"(1?[0-9])(?:\s+" + noun + r")?", candidate, re.IGNORECASE)
+    if not proposed:
+        return None
+    # Only consider sentences mentioning the unit. A pronoun such as "each
+    # one" in a later instruction is not a competing count.
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", passage)
+    relevant = [s for s in sentences if re.search(r"\b" + noun + r"\b", s, re.IGNORECASE)]
+    if len(relevant) != 1:
+        return None
     numbers = re.findall(
         r"\b(?:" + "|".join(COUNT_WORDS) +
         r"|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|\d+)\b",
-        passage, re.IGNORECASE,
+        relevant[0], re.IGNORECASE,
     )
-    if len(numbers) != 1 or numbers[0].casefold() != COUNT_WORDS[int(candidate)]:
+    if len(numbers) != 1 or numbers[0].casefold() != COUNT_WORDS[int(proposed[1])]:
         return None
-    match = re.search(r"(?<![\w-])" + numbers[0] + r"\s+" + re.escape(unit[1]) + r"\b",
-                      passage, re.IGNORECASE)
+    match = re.search(r"(?<![\w-])" + numbers[0] + r"\s+" + noun + r"\b",
+                      relevant[0], re.IGNORECASE)
     return numbers[0] if match else None
 
 
 def extract(question, title, passage, deadline):
-    # Quick captures derive their title from the body. Repeating that sentence
-    # in the prompt can change the answerability verdict.
-    context = passage if passage.startswith(title.removesuffix("…")) else f"{title}. {passage}"
+    # A quick capture's generated title repeats the body. Trailing hashtags
+    # are indexing metadata; keep them in the citation but out of the prompt.
+    repeated_title = passage.startswith(title.removesuffix("\u2026"))
+    if repeated_title:
+        context = re.sub(r"(?:\s+#[\w-]{1,32})+\s*$", "", passage)
+        check = "Is this question answerable based on the context?"
+    else:
+        context = f"{title}. {passage}"
+        check = "Is this question answerable from the passage?"
     verdict = answer_model.generate(
-        f"Context: {context}\nQuestion: {question}\n"
-        "Is this question answerable from the passage? Answer yes or no.", deadline)
+        f"Context: {context}\nQuestion: {question}\n{check} Answer yes or no.", deadline)
     if verdict.lower().strip(". ") != "yes":
         return None
     candidate = answer_model.generate(
@@ -195,8 +209,9 @@ def extract(question, title, passage, deadline):
     if not re.search(r"\w", span) or span.casefold() in {"unanswerable", "unknown", "yes", "no"}:
         return None
     # Emit the original spelling. Never accept substrings like "ten" in "often".
-    match = re.search(r"(?<!\w)" + re.escape(span) + r"(?!\w)", passage, re.IGNORECASE)
-    return match.group() if match else count_as_written(question, span, passage)
+    evidence = context if repeated_title else passage
+    match = re.search(r"(?<!\w)" + re.escape(span) + r"(?!\w)", evidence, re.IGNORECASE)
+    return match.group() if match else count_as_written(question, span, evidence)
 
 
 def focused_paragraph(question, title, passage):

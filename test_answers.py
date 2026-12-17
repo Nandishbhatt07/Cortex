@@ -30,6 +30,22 @@ class AnswerTests(RetrievalCase):
         self.assertEqual(answer, "Seven")
         self.assertIn(answer, body)
 
+    def test_digits_can_refer_to_a_count_followed_by_an_unrelated_sentence(self):
+        question = "How many samples were collected?"
+        body = "Seven samples were collected. Label each one."
+        for proposed in ("7", "7 samples"):
+            with self.subTest(proposed=proposed):
+                self.assertEqual(count_as_written(question, proposed, body), "Seven")
+
+    def test_trailing_capture_tags_are_not_answer_evidence(self):
+        body = "The greenhouse closed for repair. #garden #Monday"
+        with patch("answer_model.generate", side_effect=["yes", "Monday"]) as generate:
+            self.assertIsNone(extract("When did it close?", body, body, float("inf")))
+        for call in generate.call_args_list:
+            self.assertNotIn("#garden", call.args[0])
+            self.assertNotIn("#Monday", call.args[0])
+            self.assertEqual(call.args[0].count("greenhouse closed"), 1)
+
     def test_normalized_counts_reject_ambiguous_or_unrelated_evidence(self):
         question = "How many books were delivered?"
         for candidate, passage in [
